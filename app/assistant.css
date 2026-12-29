@@ -37,6 +37,7 @@
   50% { opacity: .55; transform: scale(1.06); }
 }
 .assistant-avatar { display: block; border-radius: 50%; object-fit: cover; object-position: center 60%; }
+.assistant-header .assistant-avatar { width: 40px; height: 40px; flex-shrink: 0; }
 .assistant-launcher .assistant-avatar { width: 100%; height: 100%; }
 .assistant-hint { position: absolute; top: 0; right: 0; width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--surface); background: #635cda; }
 

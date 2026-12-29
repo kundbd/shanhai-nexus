@@ -13,6 +13,13 @@ test("home, navigation, theme, filters, and search result routes", async ({ page
   await expect(page.getByRole("searchbox", { name: "搜索服务商、域名或关键词" })).toBeVisible();
   await expect(page).toHaveTitle(/山海知序 Shanhai Nexus/);
   await checkLayout(page, testInfo.project.name, "home");
+  await page.getByRole("button", { name: "打开山海小助手" }).click();
+  const assistant = page.getByRole("dialog", { name: "山海小助手" });
+  const avatar = assistant.locator(".assistant-header .assistant-avatar");
+  await expect(avatar).toHaveCSS("width", "40px");
+  await expect(avatar).toHaveCSS("height", "40px");
+  await assistant.getByRole("button", { name: "收起助手" }).click();
+  await expect(assistant).toBeHidden();
   await page.getByRole("button", { name: "切换主题，当前跟随系统" }).click();
   await page.getByRole("button", { name: "切换主题，当前浅色" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
