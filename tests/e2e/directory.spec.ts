@@ -50,7 +50,7 @@ test("guests can read each public announcement and clear the unread badge",async
   await messages.click();
   await expect(page).toHaveURL(/\/messages$/);
   await expect(page.getByRole("heading",{name:"消息",exact:true})).toBeVisible();
-  await expect(page.locator("main summary")).toContainText(["第 1 条公告", "第 2 条公告", "第 3 条公告"]);
+  await expect(page.locator("main summary")).toContainText(["第 1 条公告", "第 2 条公告", "第 3 条公告", "第 4 条公告"]);
 
   const first=page.locator("main details").filter({hasText:"站点公告"});
   const second=page.locator("main details").filter({hasText:"注册验证码提醒"});
@@ -76,6 +76,12 @@ test("guests can read each public announcement and clear the unread badge",async
   await third.locator("summary").click();
   await expect(third.getByText("即日起，本站不再对中国大陆地区开放网络代理信息服务。中国大陆用户严禁使用 VPN 浏览此类内容，否则后果自负。",{exact:true})).toBeVisible();
   await expect(third.getByText(siteServiceRegionClause,{exact:true})).toBeVisible();
+  await expect(messages).toHaveAccessibleName("消息，有未读公告");
+  const upgrade=page.locator("main details").filter({hasText:"界面焕新与交互体验升级公告"});
+  await expect(upgrade.getByRole("img",{name:"未读"})).toBeVisible();
+  await upgrade.locator("summary").click();
+  await expect(upgrade).toContainText("快捷搜索");
+  await expect(upgrade.getByRole("img",{name:"未读"})).toHaveCount(0);
   await expect(messages).toHaveAccessibleName("消息");
   await page.goto("/");
   await expect(messages).toHaveAccessibleName("消息");
@@ -123,7 +129,7 @@ test("anonymous sessions have no access to private routes",async({page,request,b
 test("home price filters preserve the scroll position",async({page})=>{
   await page.goto("/");
   const board=page.locator("#home-prices");
-  const option=board.getByRole("navigation",{name:"报价分类"}).getByRole("link",{name:"AI API 中转",exact:true});
+  const option=board.getByRole("navigation",{name:"报价分类"}).getByRole("button",{name:"AI API 中转",exact:true});
   const before=await board.evaluate(section=>{
     window.scrollTo(0,Math.round(section.getBoundingClientRect().top+window.scrollY-320));
     return window.scrollY;
@@ -131,7 +137,7 @@ test("home price filters preserve the scroll position",async({page})=>{
   await expect(option).toBeInViewport();
   await option.click();
   await expect(page).toHaveURL(/\?price=ai-relay#home-prices$/);
-  await expect(option).toHaveAttribute("aria-current","page");
+  await expect(option).toHaveAttribute("aria-pressed","true");
   const after=await page.evaluate(()=>window.scrollY);
   expect(Math.abs(after-before)).toBeLessThanOrEqual(1);
 });
@@ -141,67 +147,67 @@ test("home shows CNY price extremes in separate categories and AI products",asyn
   await page.goto("/");
   const board=page.locator("#home-prices");
   const categories=board.getByRole("navigation",{name:"报价分类"});
-  const category=(title:string)=>categories.getByRole("link",{name:title,exact:true});
+  const category=(title:string)=>categories.getByRole("button",{name:title,exact:true});
   await expect(categories).toHaveClass(/\bfilter-pills\b/);
-  await expect(categories.getByRole("link")).toHaveText(["AI 代充与卡网","AI API 中转","U 卡与支付","VPS 与云服务"]);
-  await expect(category("AI 代充与卡网")).toHaveAttribute("aria-current","page");
+  await expect(categories.getByRole("button")).toHaveText(["AI 代充与卡网","AI API 中转","U 卡与支付","VPS 与云服务"]);
+  await expect(category("AI 代充与卡网")).toHaveAttribute("aria-pressed","true");
   await expect(board.getByRole("heading",{name:/公开报价区间.*人民币/})).toBeVisible();
-  await expect(board.locator(".price-updated")).toHaveText(/^每 5 小时更新一次(?: · 最近更新 .+)?$/);
-  await expect(board.locator(".price-scope")).toHaveCount(0);
+  await expect(board.locator(".terminal-panel-status")).toHaveText(/^每 5 小时(?:巡检|更新)一次(?: · .+)?$/);
+  await expect(board.locator(".price-scope-pill")).toHaveText(/^\d+ 项报价 · \d+ 家商家$/);
   await expect(board.getByText(/项原页在售核对|项第三方有货观测|项同组报价未进入当前区间/)).toHaveCount(0);
   await expect(board.getByRole("link",{name:"价格对比",exact:true})).toHaveCount(0);
   await expect(board.getByRole("heading",{name:/^(价格最低|现有报价)$/})).toBeVisible();
   await expect(board.locator(".quote-amount").first()).toContainText(/[¥￥]/);
-  await expect(board.getByRole("link",{name:"报价来源",exact:true}).first()).toBeVisible();
+  await expect(board.getByRole("link",{name:/^(报价来源|第三方观测来源)$/}).first()).toBeVisible();
   await expect(board.getByRole("link",{name:"第三方报价快照"})).toHaveCount(0);
   const products=board.getByRole("navigation",{name:"AI 产品"});
   const tiers=board.getByRole("navigation",{name:"订阅等级"});
   const billing=board.getByRole("navigation",{name:"订阅周期"});
   if(process.env.E2E_STOREFRONT_PRICES==="1") {
-    await expect(tiers.getByRole("link")).toHaveText(["Go","Plus","Pro 100","Pro 200","Pro 500","Business"]);
+    await expect(tiers.getByRole("button")).toHaveText(["Go","Plus","Pro 100","Pro 200","Pro 500","Business"]);
     await page.goto("/?price=ai&product=ChatGPT&tier=Pro%2020%C3%97&billing=month");
-    await expect(tiers.getByRole("link",{name:"Pro 200",exact:true})).toHaveAttribute("aria-current","page");
+    await expect(tiers.getByRole("button",{name:"Pro 200",exact:true})).toHaveAttribute("aria-pressed","true");
   }
-  await tiers.getByRole("link",{name:"Plus",exact:true}).click();
-  await expect(products.getByRole("link",{name:"ChatGPT",exact:true})).toHaveAttribute("aria-current","page");
-  await expect(tiers.getByRole("link",{name:"Plus",exact:true})).toHaveAttribute("aria-current","page");
-  await expect(billing.getByRole("link",{name:"月付",exact:true})).toHaveAttribute("aria-current","page");
-  await billing.getByRole("link",{name:"年付"}).click();
-  await expect(billing.getByRole("link",{name:"年付",exact:true})).toHaveAttribute("aria-current","page");
+  await tiers.getByRole("button",{name:"Plus",exact:true}).click();
+  await expect(products.getByRole("button",{name:"ChatGPT",exact:true})).toHaveAttribute("aria-pressed","true");
+  await expect(tiers.getByRole("button",{name:"Plus",exact:true})).toHaveAttribute("aria-pressed","true");
+  await expect(billing.getByRole("button",{name:"月付",exact:true})).toHaveAttribute("aria-pressed","true");
+  await billing.getByRole("button",{name:"年付"}).click();
+  await expect(billing.getByRole("button",{name:"年付",exact:true})).toHaveAttribute("aria-pressed","true");
   await expect(board.locator(".quote-tile").first()).toBeVisible();
-  await tiers.getByRole("link",{name:"Pro 100",exact:true}).click();
-  await expect(tiers.getByRole("link",{name:"Pro 100",exact:true})).toHaveAttribute("aria-current","page");
-  await expect(billing.getByRole("link",{name:"年付",exact:true})).toHaveAttribute("aria-current","page");
-  await billing.getByRole("link",{name:"月付"}).click();
-  await expect(billing.getByRole("link",{name:"月付",exact:true})).toHaveAttribute("aria-current","page");
-  await products.getByRole("link",{name:"Claude",exact:true}).click();
-  await expect(products.getByRole("link",{name:"Claude",exact:true})).toHaveAttribute("aria-current","page");
-  await tiers.getByRole("link",{name:"Pro",exact:true}).click();
-  await expect(tiers.getByRole("link",{name:"Pro",exact:true})).toHaveAttribute("aria-current","page");
-  await expect(billing.getByRole("link",{name:"月付",exact:true})).toHaveAttribute("aria-current","page");
+  await tiers.getByRole("button",{name:"Pro 100",exact:true}).click();
+  await expect(tiers.getByRole("button",{name:"Pro 100",exact:true})).toHaveAttribute("aria-pressed","true");
+  await expect(billing.getByRole("button",{name:"年付",exact:true})).toHaveAttribute("aria-pressed","true");
+  await billing.getByRole("button",{name:"月付"}).click();
+  await expect(billing.getByRole("button",{name:"月付",exact:true})).toHaveAttribute("aria-pressed","true");
+  await products.getByRole("button",{name:"Claude",exact:true}).click();
+  await expect(products.getByRole("button",{name:"Claude",exact:true})).toHaveAttribute("aria-pressed","true");
+  await tiers.getByRole("button",{name:"Pro",exact:true}).click();
+  await expect(tiers.getByRole("button",{name:"Pro",exact:true})).toHaveAttribute("aria-pressed","true");
+  await expect(billing.getByRole("button",{name:"月付",exact:true})).toHaveAttribute("aria-pressed","true");
   await expect(board.locator(".quote-tile").first()).not.toContainText("ChatGPT");
-  await billing.getByRole("link",{name:"年付"}).click();
-  await expect(billing.getByRole("link",{name:"年付",exact:true})).toHaveAttribute("aria-current","page");
+  await billing.getByRole("button",{name:"年付"}).click();
+  await expect(billing.getByRole("button",{name:"年付",exact:true})).toHaveAttribute("aria-pressed","true");
   await capture(page,"home-ai-tier-year",info.project.name);
   if(process.env.E2E_CODEX_VERIFICATION==="1") {
-    await expect(products.getByRole("link",{name:"Codex",exact:true})).toHaveCount(0);
-    await products.getByRole("link",{name:"Codex 接码",exact:true}).click();
-    await expect(products.getByRole("link",{name:"Codex 接码",exact:true})).toHaveAttribute("aria-current","page");
+    await expect(products.getByRole("button",{name:"Codex",exact:true})).toHaveCount(0);
+    await products.getByRole("button",{name:"Codex 接码",exact:true}).click();
+    await expect(products.getByRole("button",{name:"Codex 接码",exact:true})).toHaveAttribute("aria-pressed","true");
     await expect(tiers).toHaveCount(0);
     await expect(billing).toHaveCount(0);
     await capture(page,"home-codex-verification",info.project.name);
   }
   await category("VPS 与云服务").click();
-  await expect(category("VPS 与云服务")).toHaveAttribute("aria-current","page");
+  await expect(category("VPS 与云服务")).toHaveAttribute("aria-pressed","true");
   await expect(board.getByRole("heading",{name:"价格最高",exact:true})).toBeVisible();
   await expect(board.locator(".quote-tile").first()).toContainText("NixiHost");
   await expect(board.getByRole("navigation",{name:"AI 产品"})).toHaveCount(0);
   await capture(page,"home-cny-prices",info.project.name);
   await category("AI API 中转").click();
-  await expect(category("AI API 中转")).toHaveAttribute("aria-current","page");
+  await expect(category("AI API 中转")).toHaveAttribute("aria-pressed","true");
   if(process.env.E2E_STOREFRONT_PRICES==="1")await expect(board.locator(".quote-tile").first()).toBeVisible();
   await category("U 卡与支付").click();
-  await expect(category("U 卡与支付")).toHaveAttribute("aria-current","page");
+  await expect(category("U 卡与支付")).toHaveAttribute("aria-pressed","true");
   if(process.env.E2E_STOREFRONT_PRICES==="1")await expect(board.locator(".quote-tile").first()).toBeVisible();
   await capture(page,"home-price-category-pills",info.project.name);
 });
@@ -311,7 +317,7 @@ test("reported RMB prices show the archive and merchant item independently",asyn
   await capture(page,"reported-storefront",info.project.name);
   await page.goto("/?price=ai&product=ChatGPT&tier=Plus&billing=month&delivery=topup#home-prices");
   const board=page.locator("#home-prices");
-  await expect(board.getByRole("navigation",{name:"交付方式"}).getByRole("link",{name:"代充",exact:true})).toHaveAttribute("aria-current","page");
+  await expect(board.getByRole("navigation",{name:"交付方式"}).getByRole("button",{name:"代充",exact:true})).toHaveAttribute("aria-pressed","true");
   await expect(board.getByRole("link",{name:"第三方报价快照"})).toHaveCount(0);
 });
 
@@ -546,7 +552,7 @@ test("retired price comparison and domain-only records have no public pages or s
 test("retired network directory, ads and shop links are gone from public routes",async({page})=>{
   await page.goto("/");
   await expect(page.locator("#home-categories a")).toHaveCount(4);
-  await expect(page.locator("#home-prices").getByRole("navigation",{name:"报价分类"}).getByRole("link")).toHaveCount(4);
+  await expect(page.locator("#home-prices").getByRole("navigation",{name:"报价分类"}).getByRole("button")).toHaveCount(4);
   await expect(page.locator(".home-ad-track .home-ad-heading strong")).toHaveText([
     "Roogoo 乐享卡","Gate AI Card","MusePay Global Nova Card","轴线工作室",
   ]);

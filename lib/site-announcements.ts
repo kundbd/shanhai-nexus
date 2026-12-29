@@ -28,7 +28,7 @@ export const announcementText = {
     siteServiceRegionClause,
   ],
   "flagship-ui-upgrade-20261206": [
-    "山海知序全站已完成新版界面与交互升级：重构首页、服务目录、商家档案、排行榜、评论社区与工具中心视觉体验，首页新增实时行情指数与行情分布直方图，支持零延迟切换报价区间。",
-    "同时新增全局快捷搜索、商家快速预览与多商家对比、API 中转成本估算及行情/档案分享图导出，并全面优化了移动端窄屏排版与触控体验。",
+    "新版首页可以按订阅等级、周期和交付方式筛选报价。点击行情分布中的柱形，就能查看该价位的商家。",
+    "按 Ctrl + K 或 ⌘ + K 打开快捷搜索。你也可以在目录里预览商家、在 API 中转站页面估算月费，或将行情和商家档案导出为图片。",
   ],
 } as const satisfies Record<SiteAnnouncement["id"], readonly string[]>;

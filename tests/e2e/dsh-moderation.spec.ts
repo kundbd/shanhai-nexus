@@ -55,6 +55,7 @@ test("DSH removes violations, persists a warning and mutes writing across surfac
     await editor.getByRole("button",{name:"登录后台"}).click();
     await expect(editor).not.toHaveURL(/login/);
     await editor.goto("/admin/moderation");
+    await editor.locator("summary").filter({hasText:"最近处置"}).click();
     await expect(editor.getByText(`${member.username} · 第 2 次`,{exact:false})).toBeVisible();
     const modelAllowed=editor.locator("article").filter({hasText:modelAllowedText});
     await modelAllowed.getByRole("button",{name:"AI 复查正文"}).click();

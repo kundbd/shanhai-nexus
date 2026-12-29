@@ -22,6 +22,7 @@ test("language switches before consent and persists across pages", async ({ page
   await page.getByRole("button", { name: "繁體中文", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("lang", "zh-Hant");
   await expect(page.getByRole("heading", { name: "搜尋山海知序" })).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "搜尋服務商、域名或關鍵詞" })).toBeVisible();
   await page.goto("/messages");
   await expect(page.getByRole("heading", { name: "消息" })).toBeVisible();
   expect((await context.cookies()).find(cookie => cookie.name === languageCookie)?.value).toBe("zh-Hant");
@@ -32,6 +33,13 @@ test("language switches before consent and persists across pages", async ({ page
   await expect(page.getByRole("heading", { name: /公开报价区间/ })).toBeVisible();
   await page.getByRole("button", { name: "English", exact: true }).click();
   await expect(page.getByRole("heading", { name: /Public price ranges/ })).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "Search merchants, domains or keywords" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Search", exact: true })).toBeVisible();
+  await page.keyboard.press("Control+k");
+  const palette = page.getByRole("dialog", { name: "Quick search", exact: true });
+  await expect(palette.getByRole("option", { name: /Look up a BIN/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(palette).toHaveCount(0);
   const widths = test.info().project.name === "desktop-1920" ? [1920, 1200, 1024, 960, 600, 320] : [page.viewportSize()!.width];
   for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });

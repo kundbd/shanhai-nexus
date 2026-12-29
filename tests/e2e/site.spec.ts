@@ -6,9 +6,10 @@ async function checkLayout(page: Page, project: string, name: string) {
   await page.screenshot({ path: `output/playwright/v03/${name}-${project}.png`, fullPage: true, scale: "css" });
 }
 
-test("home, navigation, theme, filters, and search result routes", async ({ page, isMobile }, testInfo) => {
+test("home, navigation, theme, filters, and search result routes", async ({ page }, testInfo) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "了解清楚，再做选择。" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Shanhai Nexus", exact: true })).toBeVisible();
+  await expect(page.locator("main")).toContainText("独立数字服务评测与消费指南");
   await expect(page.getByRole("searchbox", { name: "搜索服务商、域名或关键词" })).toBeVisible();
   await expect(page).toHaveTitle(/山海知序 Shanhai Nexus/);
   await checkLayout(page, testInfo.project.name, "home");
@@ -20,7 +21,8 @@ test("home, navigation, theme, filters, and search result routes", async ({ page
   if (["desktop-1920", "mobile-375"].includes(testInfo.project.name)) await checkLayout(page, testInfo.project.name, "home-dark");
   await page.getByRole("button", { name: "切换主题，当前深色" }).click();
 
-  if (isMobile) await page.getByRole("button", { name: "打开菜单" }).click();
+  const menu = page.getByRole("button", { name: "打开菜单" });
+  if (await menu.isVisible()) await menu.click();
   await page.getByRole("navigation", { name: "主导航" }).getByRole("link", { name: "工具与指南", exact: true }).click();
   await expect(page.getByRole("heading", { name: "工具与指南", exact: true })).toBeVisible();
   await expect(page.locator(".tool-card")).toHaveCount(6);

@@ -23,7 +23,9 @@ test("public community shows anonymous content and requires a member account to 
     await page.goto(merchant);
     await registerMember(page);
     await page.getByRole("textbox",{name:"评论",exact:true}).fill(opening);
-    await page.getByRole("combobox",{name:"评分"}).selectOption("4");
+    const star=page.getByRole("group",{name:"选择评分"}).getByRole("button",{name:"4 分",exact:true});
+    await star.click();
+    await expect(star).toHaveAttribute("aria-pressed","true");
     await page.getByRole("button",{name:"提交评价",exact:true}).click();
     await expect(page.locator("#reviews").getByRole("status")).toContainText("已提交");
     await visitor.goto("/");

@@ -40,10 +40,10 @@ interface PaletteEntry {
 
 const quickNavs = [
   { href: "/services", title: "服务目录", subtitle: "按分类浏览全部公开商家档案" },
-  { href: "/rankings", title: "排行榜", subtitle: "查看热门商家与高频比价榜单" },
+  { href: "/rankings", title: "排行榜", subtitle: "按浏览人数查看热门店铺和商品" },
   { href: "/community", title: "评论社区", subtitle: "浏览匿名商家评价与使用经验讨论" },
   { href: "/observations", title: "评测与观察", subtitle: "阅读站方观察与第三方来源测评" },
-  { href: "/tools", title: "工具与指南", subtitle: "本地 JSON、Base64、订阅计算等实用工具" },
+  { href: "/tools", title: "工具与指南", subtitle: "查银行卡 BIN、估算订阅费用或检查浏览器环境" },
 ] as const;
 
 const hotTerms = ["ChatGPT Plus", "Claude Pro", "DeepSeek API", "虚拟信用卡", "Cursor"] as const;

@@ -6,7 +6,8 @@ test("members can review privately by account and admins can publish or block co
   const feedback=page.locator("#reviews");
   const badge=page.locator(".profile-status .shop-rating");
   const textarea=feedback.getByRole("textbox",{name:"评论",exact:true});
-  const score=feedback.getByRole("combobox",{name:"评分"});
+  const score=(rating:number)=>feedback.getByRole("group",{name:"选择评分"})
+    .getByRole("button",{name:rating+" 分",exact:true});
   const send=feedback.getByRole("button",{name:"提交评价",exact:true});
   const comment="我测试时，网页版操作很顺手。";
 
@@ -24,9 +25,11 @@ test("members can review privately by account and admins can publish or block co
   await expect(feedback.getByRole("alert")).toContainText("评论包含屏蔽词");
   await expect(textarea).toHaveValue("推广内容，刷 单 返利");
   await textarea.fill(comment);
-  await score.selectOption("4");
+  await score(4).click();
+  await expect(score(4)).toHaveAttribute("aria-pressed","true");
   await send.click();
   await expect(feedback.getByRole("status")).toContainText("已提交，审核通过后公开");
+  await expect(score(4)).toHaveAttribute("aria-pressed","false");
   await page.getByRole("link",{name:"个人中心",exact:true}).click();
   await expect(page.getByRole("heading",{name:"个人中心",exact:true})).toBeVisible();
   await expect(page.locator(".account-details dd").first()).toContainText(member.username);
@@ -43,7 +46,7 @@ test("members can review privately by account and admins can publish or block co
   await expect(badge).toHaveText("评分暂无");
   await expect(feedback.getByText("暂无评价 · 暂无评分")).toBeVisible();
   await expect(feedback.getByText(comment,{exact:true})).toHaveCount(0);
-  await score.selectOption("5");
+  await score(5).click();
   await send.click();
   await expect(feedback.getByRole("alert")).toContainText("已经评价过该商家");
   const secondBrowser=await browser.newPage({baseURL,viewport:page.viewportSize()??undefined});
@@ -51,7 +54,7 @@ test("members can review privately by account and admins can publish or block co
     await secondBrowser.goto(merchant);
     await secondBrowser.getByRole("link",{name:"登录后评价",exact:true}).click();
     await memberLogin(secondBrowser,member.email,member.password);
-    await secondBrowser.getByRole("combobox",{name:"评分"}).selectOption("1");
+    await secondBrowser.getByRole("group",{name:"选择评分"}).getByRole("button",{name:"1 分",exact:true}).click();
     await secondBrowser.getByRole("button",{name:"提交评价",exact:true}).click();
     await expect(secondBrowser.locator("#reviews").getByRole("alert")).toContainText("已经评价过该商家");
   } finally {
