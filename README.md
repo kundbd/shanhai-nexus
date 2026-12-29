@@ -1,99 +1,113 @@
-# 山海知序 · Shanhai Nexus · AI订阅信息及交流社区
+<h1 align="center">山海知序 · Shanhai Nexus</h1>
 
-**了解清楚，再做选择。**
+<p align="center"><strong>查 AI 订阅报价，算 API 月费，看商家口碑。</strong></p>
 
-山海知序是带有**评论社区**的中文数字服务目录。选 AI 订阅、API 中转、VPN 或跨境支付时，可以先查商家和公开报价，再看大家怎样评价实际体验。用过之后，你可以在商家页匿名打分，也可以到社区发帖提问、分享经过或回复别人的帖子。
+<p align="center">
+  <a href="https://shanhainexus.com/">官网</a> ·
+  <a href="https://shanhainexus.com/services?group=all">目录</a> ·
+  <a href="https://shanhainexus.com/community">社区</a> ·
+  <a href="https://shanhainexus.com/docs/quotes-api">API</a> ·
+  <a href="#本地运行">本地运行</a> ·
+  <a href="README.en.md">English</a>
+</p>
 
-截至 2026 年 11 月 16 日，正式站公开目录已收录 **1,538 家服务商**。AI 代充与卡网分类已收录 **14,117 件公开商品**。[完整服务目录](https://shanhainexus.com/services?group=all) · [首页商品统计](https://shanhainexus.com/)
+山海知序是一份独立的数字服务消费指南，收录 AI 订阅、API 中转、跨境支付、VPS 和网络服务。你可以比较同一套餐的公开报价，回到原商品页核对价格，再看看其他用户遇到过哪些交付和售后问题。
 
-**持续更新。** 我们会继续收录新商家和商品，定期复查公开报价和失效链接，并处理用户投稿与纠错。[提交商家或纠错](https://shanhainexus.com/contact)
+<a href="https://shanhainexus.com/">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/home-dark.png">
+    <img src="docs/screenshots/home-live.png" width="100%" alt="山海知序首页，左侧搜索商家或商品，右侧查看订阅价格指数，下方按服务分类浏览">
+  </picture>
+</a>
 
-[进入评论社区](https://shanhainexus.com/community) · [访问官网](https://shanhainexus.com) · [解决的痛点](#解决的痛点) · [核心模块](#核心模块) · [快速开始](#快速开始) · [许可证](#许可证)
+2026 年 12 月 29 日，官网新加坡地区的[服务目录](https://shanhainexus.com/services?group=all)收录 **1,800 家服务商**，其中 **954 家有公开报价**。[AI 代充与卡网](https://shanhainexus.com/services?group=ai-retail)收录 **35,872 件商品**。本文截图均取自当天的官网。目录和报价会更新，可见分类随[内容地区](https://shanhainexus.com/policy)变化。
 
-## 评论社区
+## 同样是 ChatGPT Plus，为什么价格差这么多？
 
-- **公开发帖**。用账号名发帖、回复和转发，可以附照片或视频。帖子、回复和附件经管理员审核后公开。帖子按浏览器去重统计浏览人数，收藏只在个人账号中可见。
-- **匿名评价商家**。登录后可对具体商家打分和留言。审核通过的评价会标注对应商家，也能从社区进入讨论。综合评分来自公开用户打分，同时显示评分人数。
+有的商家给你现有的账号续费，有的发兑换码，还有的直接交付账号。即使都标着「一个月」，交付内容也不同。
 
-**正式站 · 社区帖子流**
+[月付代充](https://shanhainexus.com/?price=ai&product=ChatGPT&billing=month&delivery=topup&tier=Plus#home-prices) · [月付卡密](https://shanhainexus.com/?price=ai&product=ChatGPT&billing=month&delivery=code&tier=Plus#home-prices) · [月付成品号](https://shanhainexus.com/?price=ai&product=ChatGPT&billing=month&delivery=account&tier=Plus#home-prices)
 
-![山海知序正式站的社区帖子流，显示发帖入口、回复、点赞、转发、收藏和浏览量](docs/screenshots/community-live.png)
+![ChatGPT Plus 月付代充报价分布，显示商家数、中位数、常见区间、最高价和最低价的来源](docs/screenshots/prices.png)
 
-**本地运行 · 匿名商家讨论界面，使用示例留言**
+这张图里，363 家商家有 1,607 项月付代充报价。最低价是 **¥61.50**，中位数是 **¥129.00**，中间一半的报价落在 **¥119.90 至 ¥142.50** 之间。点击柱形可查看对应价位的商家示例。
 
-![山海知序本地运行的匿名商家讨论，显示关联商家、匿名评价和回复](docs/screenshots/anonymous-discussion-demo.png)
+其中 1,597 项是第三方参考价。核对库存时，先看报价旁的观测时间，再打开原商品页，确认实际结算价、账号归属和退款条件。
 
-## 解决的痛点
+## 估算 API 月费
 
-- **找一家店要翻多个网站。** 可以按商家、域名或商品名称搜索，沿来源链接回到原商品页或公开报价快照。
-- **同名套餐容易比错。** 即使都是 ChatGPT Plus，代充、卡密与成品号的交付方式也不同。AI 订阅可按档位和周期筛选，API 报价按同一模型拆分输入和输出单价。
-- **售后体验难查，也难追问。** 匿名评价关联具体商家，综合评分标明评分人数。可以在社区回复追问交付、退款或售后情况，也可以发帖分享自己的使用经历。
+在 [API 中转站](https://shanhainexus.com/categories/ai-relay)选定模型，分别调整每月的输入和输出 Token 用量。下图用 **1,500 万输入、500 万输出** 估算月费。如果主要用模型读长文档，可以把输入量调高，看看哪些服务商的月费变化最大。
 
-## 核心模块
+![API 中转月账单模拟器，按同一模型的输入和输出单价估算各服务商的月费](docs/screenshots/relay.png)
 
-| 模块 | 可以查看什么 | 入口 |
-| --- | --- | --- |
-| 评论社区 | 分享使用体验、查询匿名商家评价、参与讨论 | [浏览社区](https://shanhainexus.com/community) |
-| AI 代充与卡网 | 店铺公开商品、ChatGPT／Claude／Gemini 等订阅报价，以及代充、卡密、成品号和共享席位的区别 | [浏览 AI 商家](https://shanhainexus.com/services?group=ai-retail) |
-| AI API 中转 | 第三方模型接口的公开报价，按模型分别查看每百万输入和输出 Token 的单价 | [浏览中转站](https://shanhainexus.com/categories/ai-relay) |
-| 机场与 VPN | 节点订阅、商用 VPN 的服务档案和有公开来源的套餐信息 | [浏览网络服务](https://shanhainexus.com/services?group=connections) |
-| U 卡与支付 | 虚拟卡、跨境支付和数字订阅付款服务的公开信息 | [浏览支付服务](https://shanhainexus.com/categories/payments) |
-| VPS 与云服务 | 主机商、云服务器和公开报价 | [浏览云服务](https://shanhainexus.com/categories/vps) |
-| 山海观察 | 有来源的站方编辑文章及标明出处的第三方测评 | [阅读评测与观察](https://shanhainexus.com/observations) |
-| 工具与指南 | 在浏览器本地查询银行卡 BIN 对应的发卡国家或地区 | [打开工具](https://shanhainexus.com/tools) · [银行卡 BIN 地区查询](https://shanhainexus.com/tools/bin-lookup) |
+## 查商家，看评价
 
-## 价格怎么读
+<p align="center">
+  <img src="docs/screenshots/phone-home.png" width="32%" alt="手机首页的搜索框与订阅价格指数">
+  <img src="docs/screenshots/phone-chart.png" width="32%" alt="手机上点开价格分布中的一个区间，查看商家报价">
+  <img src="docs/screenshots/phone-profile.png" width="32%" alt="手机上的商家快速预览，显示公开商品、报价和记录日期">
+</p>
 
-- **先对齐商品。** 比较 AI 订阅时，先选品牌、档位和月付或年付。同一发卡平台上的独立店铺可以分别查看。
-- **再核对报价。** 首页展示同一筛选范围内的人民币最低价和最高价。外币报价按参考汇率折算，商品页保留报价来源和观察日期。
-- **最后回到原站。** 报价、库存、交付方式及退款条件以商家的商品页和结算页为准。商家评分来自已公开的用户评分，详情会显示评分样本数。
+| 想了解什么 | 去哪里看 |
+| --- | --- |
+| 一家店卖什么，最近何时更新 | 在[服务目录](https://shanhainexus.com/services?group=all)按名称、域名或商品搜索，点眼睛图标预览档案。电脑上按 <kbd>Ctrl</kbd> + <kbd>K</kbd> 或 <kbd>⌘</kbd> + <kbd>K</kbd> 可打开快捷搜索。 |
+| 哪些店和商品最近有人关注 | [排行榜](https://shanhainexus.com/rankings)按最近 24 小时或累计浏览人数排序。商家评分和评分人数另列在档案里。 |
+| 交付、退款和售后体验如何 | 在[评论社区](https://shanhainexus.com/community)看讨论。登录后可在商家页匿名打分、留言，也可以用账号名发帖、回复，附上图片或视频。审核通过后公开。 |
+| 在哪里查其他数字服务 | [U 卡与支付](https://shanhainexus.com/categories/payments)收录虚拟卡和跨境支付服务，[VPS 与云服务](https://shanhainexus.com/categories/vps)展示主机商和公开套餐。 |
+| 一篇评测的依据是什么 | [山海观察](https://shanhainexus.com/observations)分别标注站方文章和第三方测评，附原始出处。 |
+| 订阅换成人民币一共花多少 | 用[成本计算器](https://shanhainexus.com/tools/fee-calculator)填写原价、汇率和手续费。[工具页](https://shanhainexus.com/tools)还提供 BIN 查询、TOTP、浏览器自检、测试地址和密码生成。 |
 
-**正式站 · 首页和公开报价**
+<details>
+<summary>查看快捷搜索、评论社区和工具页截图</summary>
 
-![山海知序正式站首页，显示服务分类、搜索和公开报价区间](docs/screenshots/home-live.png)
+### 快捷搜索
 
-## 快速开始
+![快捷搜索按 ChatGPT 关键词列出匹配的商家、域名和商品](docs/screenshots/search.png)
 
-当前版本 **V0.4**。使用 Next.js App Router、TypeScript、Tailwind CSS 和 SQLite。需要 Node.js 24 LTS 和 npm。
+### 评论社区
+
+![评论社区的最新帖子、商家评价入口、近期目录更新与公开欢迎帖](docs/screenshots/community-live.png)
+
+### 工具与指南
+
+![工具页上的六项浏览器工具，包括订阅成本计算器、银行卡 BIN 查询和环境自检](docs/screenshots/tools.png)
+
+</details>
+
+## 报价 API
+
+登录后可在[个人中心](https://shanhainexus.com/account#quote-api)免费申请一个 Key，每分钟最多查询 30 次。完整 Key 只在创建时显示，请保存在服务端环境变量 `SHANHAI_QUOTE_KEY` 中。
+
+以下命令查询按价格升序排列的前五项 ChatGPT Plus 月付代充报价。
 
 ```bash
+curl -fsS -H "Authorization: Bearer $SHANHAI_QUOTE_KEY" \
+  'https://shanhainexus.com/api/v1/quotes?category=ai&product=ChatGPT&tier=Plus&period=month&delivery=topup&sort=price_asc&limit=5'
+```
+
+`price_cny` 是人民币报价，`observed_at` 是观测或核对时间。`reference_only` 为 `true` 时，该条仅供参考。结果遵循请求来源地区的展示规则。详见[参数、分页与错误码](https://shanhainexus.com/docs/quotes-api)。
+
+## 本地运行
+
+项目使用 Next.js App Router、TypeScript、Tailwind CSS 和 SQLite。推荐 Node.js 24 LTS 与 npm。
+
+```bash
+git clone https://github.com/kundbd/shanhai-nexus.git
+cd shanhai-nexus
 npm ci
 npm run db:migrate
 npm run dev
 ```
 
-访问 [本地首页](http://localhost:3000) 或 [本地管理后台](http://localhost:3000/admin)。数据库默认创建在 `data/directory.sqlite`，初次启动导入 25 家带来源的示例档案。
+打开 [localhost:3000](http://localhost:3000)。首次迁移会创建 `data/directory.sqlite`，写入 25 份示例档案，其中 22 份公开、3 份归档。浏览目录、搜索和使用本地工具无需配置外部服务。
 
-- **本地配置**可将 `.env.example` 复制为 `.env.local`，将 `SITE_URL` 设为 `http://localhost:3000`。
-- **管理后台**在启动前设置 `ADMIN_USERNAME`、`ADMIN_PASSWORD`、`ADMIN_SESSION_SECRET` 和 `ADMIN_ORIGIN`。密码至少 16 字符，签名密钥使用独立随机值，管理员来源填实际访问地址。
-- **账号和模型**使用已有 FILEBOX 身份服务处理注册和登录。自托管时需配置获授权的 `FILEBOX_ACCOUNT_ORIGIN` 和独立的 `MEMBER_SESSION_KEY`。DeepSeek 文字审核由 `DSH_MODERATION_ENABLED` 启用。浏览目录、搜索和本地工具可直接使用。
-- **容器部署**使用 [Docker Compose](docker-compose.yml)。将示例配置另存为 `.env`，设置自己的 `SITE_URL`、`ADMIN_ORIGIN`，再运行 `docker compose up -d --build`。容器端口绑定宿主机回环地址，由 HTTPS 反向代理提供公网入口。
-
-```bash
-npm run lint
-npm run typecheck
-npm test
-npm run build
-```
-
-## 常见问题
-
-### GitHub 仓库和线上网站有什么关系？
-
-仓库提供应用源码、数据库迁移、可运行的初始档案和测试。线上目录还包含持续采集和编辑维护的资料。生产数据库、用户数据、运行密钥及第三方采集快照由站点单独管理。
-
-### 目录收录代表什么？
-
-收录表示有公开页面可查询。站方观察、第三方测评和用户反馈分别标注来源。购买前可以核对原始商品页、实际结算价和售后条件。
-
-### 怎样纠正一条报价或补充一家店？
-
-提交商家页面、原始报价和观察时间，便于编辑复查。线上表单可处理商家投稿、纠错和用户反馈。[提交反馈](https://shanhainexus.com/contact)
+生产数据库、用户资料、密钥和采集快照不随仓库分发。升级现有实例前请先备份。管理后台、账号服务、站内助手、Docker 和测试步骤见[本地开发与升级指南](docs/development.md)。
 
 ## 反馈与合作
 
-- 使用问题、商家纠错和资料补充请访问[网站联系页](https://shanhainexus.com/contact)。
-- 合作请联系 [beachwayt@gmail.com](mailto:beachwayt@gmail.com)。
+- [提交商家或纠正报价](https://shanhainexus.com/contact)时，请附上公开页面、发现问题的时间和需要更正的内容。
+- [报告程序问题](https://github.com/kundbd/shanhai-nexus/issues)时，请写明复现步骤、浏览器和屏幕尺寸。请勿上传账号凭据、API Key 或订单信息。
+- 合作与授权请联系 [beachwayt@gmail.com](mailto:beachwayt@gmail.com)。
 
 ## 许可证
 
