@@ -1,4 +1,4 @@
-<h1 align="center">山海知序 · Shanhai Nexus</h1>
+<h1 align="center">山海知序 Shanhai&nbsp;Nexus</h1>
 
 <p align="center"><strong>查 AI 订阅报价，算 API 月费，看商家口碑。</strong></p>
 

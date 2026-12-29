@@ -1,4 +1,4 @@
-<h1 align="center">Shanhai Nexus · 山海知序</h1>
+<h1 align="center">Shanhai&nbsp;Nexus</h1>
 
 <p align="center"><strong>Compare AI subscriptions, estimate API costs and read merchant reviews.</strong></p>
 
@@ -10,7 +10,7 @@
   <a href="README.md">中文</a>
 </p>
 
-Shanhai Nexus is an independent guide to AI subscriptions, API relays, [payments](https://shanhainexus.com/categories/payments), [cloud hosting](https://shanhainexus.com/categories/vps) and network services. Compare offers for the same plan, trace a price to its source and read what customers say about delivery, refunds and support. The interface is available in Simplified Chinese, Traditional Chinese and English.
+Shanhai Nexus (山海知序) is an independent guide to AI subscriptions, API relays, [payments](https://shanhainexus.com/categories/payments), [cloud hosting](https://shanhainexus.com/categories/vps) and network services. Compare offers for the same plan, trace a price to its source and read what customers say about delivery, refunds and support. The interface is available in Simplified Chinese, Traditional Chinese and English.
 
 ## Comparing subscription prices
 
