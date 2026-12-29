@@ -3,7 +3,10 @@ import { siteConsentPath, siteConsentRequiredHeader } from "./lib/site-consent";
 
 const config: NextConfig = {
   output: "standalone",
-  outputFileTracingIncludes: { "/*": ["./lib/directory/migrations/*.sql"] },
+  outputFileTracingIncludes: {
+    "/*": ["./lib/directory/migrations/*.sql"],
+    "/ad-icons/*": ["./lib/catalog/ad-icons/*.webp"],
+  },
   poweredByHeader: false,
   logging: { incomingRequests: { ignore: [/^\/(?:search|api\/traffic)(?:[/?]|$)/] } },
   experimental: { cpus: 2 },

@@ -173,6 +173,22 @@ test("production standalone region policies through a trusted local proxy", {tim
     assert.ok((await get("/services/chatgpt")).body.includes("GeoCheckPromotionSource"));
   });
 
+  await t.test("direct logo requests follow the ad's regional visibility without a shared cache",async ()=>{
+    for (const country of ["CN","HK","unknown"] as const) {
+      setRegion(country);
+      for (const ad of networkAds) {
+        const logo=await asGuest(ad.logo!);
+        assert.equal(logo.status,country==="HK"?200:404);
+        assertNoStore(logo);
+        if (logo.ok) {
+          assert.equal(logo.headers.get("content-type"),"image/webp");
+          assert.equal(Buffer.from(await logo.arrayBuffer()).toString("ascii",8,12),"WEBP");
+        }
+      }
+      assert.equal((await asGuest("/ad-icons/axis-studio.png")).status,200);
+    }
+  });
+
   await t.test("network home ads, quote subcategories and merchant counts follow regional rules",async ()=>{
     const cardCount=(html:string,slug:string,count:number)=>{
       const nav=/<nav id="home-categories"[\s\S]*?<\/nav>/.exec(html)?.[0]??"";
