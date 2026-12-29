@@ -11,6 +11,8 @@ import { operators,publicLifecycleLabels,publicWebsiteLabel } from "@/lib/direct
 import { contentVisibility } from "@/lib/geo/request";
 import { MerchantAvatar } from "./merchant-avatar";
 import { OfferIcon } from "./offer-icon";
+import { CopyButton } from "@/components/site/copy-button";
+import { SiteRowActions } from "./merchant-explorer";
 
 export async function CatalogBadge({site}:{site:Site}) {
   const t = await getTranslations();
@@ -80,14 +82,14 @@ export async function SiteTable({ sites,priceMatches,startingPrices,query="" }: 
     {sites.map((site) => {
       const match=priceMatches?.get(site.id);
       return <div className="record" key={site.id} role="row">
-      <div className="record-name" role="cell"><MerchantAvatar site={site}/><div><Link href={siteHref(site.slug)} prefetch={false}>{site.name}</Link><span className="record-domain">{site.hosted_storefront&&visibility.linkAllowed(site.website)?site.domain+new URL(site.website).pathname:site.domain}</span>{site.summary && <p>{visibility.filterText(site.summary)}</p>}
+      <div className="record-name" role="cell"><MerchantAvatar site={site}/><div><Link href={siteHref(site.slug)} prefetch={false}>{site.name}</Link><span className="domain-row"><span className="record-domain">{site.hosted_storefront&&visibility.linkAllowed(site.website)?site.domain+new URL(site.website).pathname:site.domain}</span><CopyButton value={site.hosted_storefront&&visibility.linkAllowed(site.website)?site.domain+new URL(site.website).pathname:site.domain} label={site.domain} /></span>{site.summary && <p>{visibility.filterText(site.summary)}</p>}
         {match&&<p className="record-price-match"><OfferIcon price={match} site={site}/><span>{match.storefront?t("匹配商品"):t("匹配报价")} · <Link href={`${siteHref(site.slug)}#prices`} prefetch={false}><Highlight value={visibility.filterText(match.label)} query={query}/></Link></span></p>}
       </div></div>
       {startingPrices&&<div className="record-start-price" role="cell"><StartingPriceLabel price={startingPrices.get(site.id)}/></div>}
       <div className="record-category" role="cell"><Link className="category-tag" href={categoryHref(site.category_slug)}>{t(site.category_label)}</Link><ShopRatingBadge href={`${siteHref(site.slug)}#reviews`} summary={ratings.get(site.id)}/></div>
       <div role="cell"><CatalogBadge site={site}/><small className="record-date block">{t(publicLifecycleLabels[site.lifecycle])}</small></div>
       <div role="cell" className="record-date">{day(site.updated_at)}<small className="block">{t(publicWebsiteLabel)}</small>{site.operator_kind!=="unknown" && <small className="block">{t(operators[site.operator_kind])}</small>}</div>
-      <div role="cell" className="record-open"><Link href={siteHref(site.slug)} aria-label={t("查看 {name} 档案", { name: site.name })}><ArrowRight size={17} aria-hidden="true" /></Link></div>
+      <div role="cell" className="record-open"><SiteRowActions slug={site.slug} name={site.name} /><Link href={siteHref(site.slug)} aria-label={t("查看 {name} 档案", { name: site.name })}><ArrowRight size={17} aria-hidden="true" /></Link></div>
     </div>})}
   </div>;
 }

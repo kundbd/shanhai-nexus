@@ -6,7 +6,7 @@ const privateResponse = { "Cache-Control": "private, no-store" };
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const isWelcome = pathname === siteConsentPath;
-  if (request.cookies.get(siteConsentCookie)?.value === siteConsentVersion) {
+  if (pathname === "/docs/quotes-api" || request.cookies.get(siteConsentCookie)?.value === siteConsentVersion) {
     if (isWelcome) return new NextResponse(null, { status: 307, headers: { ...privateResponse, Location: "/" } });
     if (!request.headers.has(siteConsentRequiredHeader)) return NextResponse.next();
     const headers = new Headers(request.headers);

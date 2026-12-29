@@ -34,13 +34,18 @@ async function main() {
       console.log(JSON.stringify(await enrichPublishedMerchant(db,limitArg,{stop:controller.signal})));
       return;
     }
-    if (command==="--refresh-price-feed") {
-      const restricted=refreshAccessRule(db);
-      const visit=websiteVisit(parseProxy(process.env.MERCHANT_PROXY),{compressed:true});
-      const report=await refreshStorefrontFeed(db,(url,signal,bytes)=>{
+    const readFeed=(mode:null|"retry")=>{
+      let restricted:ReturnType<typeof refreshAccessRule>|undefined;
+      let visit:ReturnType<typeof websiteVisit>|undefined;
+      return refreshStorefrontFeed(db,(url,signal,bytes)=>{
+        restricted??=refreshAccessRule(db);
+        visit??=websiteVisit(parseProxy(process.env.MERCHANT_PROXY),{compressed:true});
         if (restricted(url.href)) throw new Error("来源限制，暂停读取公开快照");
         return visit(url,AbortSignal.any([signal,controller.signal]),bytes);
-      });
+      },Date.now,mode);
+    };
+    if (command==="--refresh-price-feed") {
+      const report=await readFeed(null);
       console.log(JSON.stringify(report));
       if (report.state==="unavailable") process.exitCode=1;
       return;
@@ -61,6 +66,11 @@ async function main() {
         if (controller.signal.aborted) break;
         const report=await runDirectoryRefresh(db,{batch:limit??120,signal:controller.signal});
         if (command!=="--watch"||report.claimed) console.log(JSON.stringify(report));
+        // Retry just the public quote source between scans, never the AI or discovery jobs.
+        if (command==="--watch"&&!report.claimed&&report.latest?.finishedAt&&!controller.signal.aborted) {
+          const feed=await readFeed("retry");
+          if (feed.state!=="skipped") console.log(JSON.stringify({feed}));
+        }
         if (command==="--once"&&(limit!==null||!report.claimed||report.latest?.finishedAt||report.latest?.error)) break;
         const milliseconds=report.claimed&&!report.latest?.finishedAt&&!report.latest?.error?700:30_000;
         await delay(milliseconds,undefined,{signal:controller.signal}).catch(()=>{});

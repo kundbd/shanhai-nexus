@@ -14,6 +14,7 @@ const network=`/services/${networkSite}`;
 const editorial=`/observations/${editorialSlug}`;
 const gate=homeAds.find(item=>item.id==="gate")!;
 const roogoo=homeAds.find(item=>item.id==="roogoo")!;
+const axisStudio=homeAds.find(item=>item.id==="axis-studio")!;
 const networkAds=homeAds.filter(ad=>ad.network);
 
 test("production standalone region policies through a trusted local proxy", {timeout:120_000}, async t=>{
@@ -47,7 +48,7 @@ test("production standalone region policies through a trusted local proxy", {tim
     for (const value of values) assert.ok(!body.includes(value),`Restricted text found: ${value}`);
   };
   const regionLabel=(body:string,label:string,flag?:string)=>{
-    const header=/<header class="site-header"[\s\S]*?<\/header>/.exec(body)?.[0]??"";
+    const header=/<div class="region-strip"[\s\S]*?<header class="site-header"/.exec(body)?.[0]??"";
     const footer=/<footer[\s\S]*?<\/footer>/.exec(body)?.[0]??"";
     assert.ok(header.replace(/<!--[\s\S]*?-->/g,"").includes("当前内容地区："+label),`Expected the header region ${label}`);
     assert.equal(/data-flag="([^"]+)"/.exec(header)?.[1],flag);
@@ -84,6 +85,7 @@ test("production standalone region policies through a trusted local proxy", {tim
     regionLabel(home.body,"中国大陆","cn");
     absent(home.body,hiddenSiteName,networkName,"/categories/vpn",gate.href,content.promotion);
     assert.ok(home.body.includes(roogoo.href));
+    assert.ok(home.body.includes(axisStudio.href));
     absent((await get("/services?group=all")).body,hiddenSiteName,networkName,"/categories/vpn");
   });
 
@@ -173,17 +175,22 @@ test("production standalone region policies through a trusted local proxy", {tim
 
   await t.test("network home ads, quote subcategories and merchant counts follow regional rules",async ()=>{
     const cardCount=(html:string,slug:string,count:number)=>{
-      const card=new RegExp(`<a[^>]*href="/categories/${slug}"[^>]*>([\\s\\S]*?)</a>`).exec(html)?.[1]??"";
-      assert.ok(card.replaceAll("<!-- -->","").includes(`公开档案 ${count} 家`),slug);
+      const nav=/<nav id="home-categories"[\s\S]*?<\/nav>/.exec(html)?.[0]??"";
+      const card=new RegExp(`<a[^>]*href="/categories/${slug}"[^>]*>([\\s\\S]*?)</a>`).exec(nav)?.[1]??"";
+      assert.ok(card.replaceAll("<!-- -->","").includes(`<strong>${count}</strong> 家`),slug);
     };
     assert.deepEqual(networkAds.map(ad=>ad.id),["flowercloud","liangxin-yun"]);
     setRegion("HK");
     const airport=await get("/?price=airport");
     assertNoStore(airport.response);
-    assert.ok(airport.body.includes("机场与 VPN")&&airport.body.includes('href="/?price=vpn#home-prices"'));
+    const choices=/<nav[^>]+aria-label="机场与 VPN 子类"[^>]*>([\s\S]*?)<\/nav>/.exec(airport.body)?.[1]??"";
+    assert.match(choices,/<button[^>]+aria-pressed="true"[^>]*>机场<\/button>/);
+    assert.match(choices,/<button[^>]+aria-pressed="false"[^>]*>VPN<\/button>/);
     assert.ok(airport.body.includes(airportOffer+" Basic")&&airport.body.includes(airportOffer+" Plus"));
     assert.ok(airport.body.includes("价格最低")&&airport.body.includes("价格最高"));
-    absent(airport.body,vpnOffer);
+    // HK allows both sets of quotes in the client payload. Only the selected
+    // tab is visible. Denied regions below still check the full HTML and RSC.
+    absent(airport.body.replace(/<script[\s\S]*?<\/script>/g,""),vpnOffer);
     assert.equal((await get("/?price=vpn",{headers:{RSC:"1"}})).body.includes(vpnOffer),true);
     for (const slug of ["vpn","airport"]) cardCount(airport.body,slug,1);
     cardCount(airport.body,"proxy-services",2);
@@ -192,7 +199,7 @@ test("production standalone region policies through a trusted local proxy", {tim
     setRegion("US");
     const vpn=await get("/?price=vpn");
     assert.ok(vpn.body.includes("机场与 VPN")&&vpn.body.includes(vpnOffer));
-    absent(vpn.body,'href="/?price=airport#home-prices"',airportOffer);
+    absent(vpn.body,'aria-label="机场与 VPN 子类"',airportOffer);
     cardCount(vpn.body,"proxy-services",1);
     for (const ad of networkAds) assert.ok(vpn.body.includes(`href="${ad.href}"`));
 
@@ -300,8 +307,8 @@ test("production standalone region policies through a trusted local proxy", {tim
     const combined=await get(category+"?sort=name");
     assert.equal(combined.response.status,200);
     assert.match(combined.body,/<h1>代理 IP 服务<\/h1>/);
-    assert.match(combined.body,/\blucide-globe\b/);
-    assert.ok(combined.body.replaceAll("<!-- -->","").includes("公开 2 家"));
+    assert.match(combined.body,/<span class="arch-eyebrow-mono">PROXY-SERVICES<\/span>/);
+    assert.ok(combined.body.replaceAll("<!-- -->","").includes("<span>公开商家</span><strong>2</strong>"));
     assert.ok(combined.body.includes("GeoCheckProxyCategoryNotes"));
     for (const href of [proxy,residential]) assert.ok(combined.body.includes(`href="${href}"`),href);
     const original=await get(legacy+"?sort=name&tag=a&tag=b",{redirect:"manual"});
@@ -406,8 +413,13 @@ test("production standalone region policies through a trusted local proxy", {tim
     const saved=await fetchPage(route,{method:"POST",headers:{Cookie:cookie,Origin:origin},body,redirect:"manual"});
     assert.equal(saved.status,303);
     const after=await get("/");
-    absent(after.body,"home-ad-carousel",roogoo.href,gate.href,content.promotion);
+    assert.ok(after.body.includes("home-ad-carousel")&&after.body.includes(axisStudio.href));
+    absent(after.body,roogoo.href,gate.href,content.promotion);
     assertNoStore(after.response);
+    const hideStudio=new URLSearchParams(body);
+    hideStudio.set("key",axisStudio.id);
+    assert.equal((await fetchPage(route,{method:"POST",headers:{Cookie:cookie,Origin:origin},body:hideStudio,redirect:"manual"})).status,303);
+    absent((await get("/")).body,"home-ad-carousel",axisStudio.href);
     setRegion("HK");
     const home=await get("/");
     assert.ok(home.body.includes("home-ad-carousel")&&home.body.includes(roogoo.href));

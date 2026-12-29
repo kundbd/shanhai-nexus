@@ -5,14 +5,14 @@ import { aiProducts,codexVerificationProduct,mentionedAiProducts,mentionsCodex,o
 import { isRelayTokenPeriod } from "./relay-quote-units";
 import { relayModelKey } from "./relay-models";
 import { publicPriceEvidence } from "./public-quote-policy";
-import { storefrontAvailabilityAge } from "./storefront-availability";
-import { storefrontFeedAge,type FeedCheck } from "./storefront-feed";
+import { feedPriceAge,feedStockAge,storefrontAvailabilityAge } from "./storefront-availability";
+import { type FeedCheck } from "./storefront-feed";
 import type { Price } from "./types";
 
 export type PublishedQuote = Price & { site_slug:string; site_name:string; category_slug:string; category_label:string; source_kind:string; avatar_digest:string|null; stock_checked_at?:string|null;
   stock_state?:"available"|"unavailable"|"unconfirmed"|null;
   feed_observed_at?:string|null; feed_snapshot_url?:string|null; feed_amount_minor?:number|null;
-  feed_outcome?:FeedCheck|null; feed_checked_at?:string|null; feed_review_url?:string|null; feed_published_at?:string|null };
+  feed_reference?:boolean; feed_outcome?:FeedCheck|null; feed_checked_at?:string|null; feed_review_url?:string|null; feed_published_at?:string|null };
 
 export const priceRecordedTime=(column:string)=>`julianday(CASE WHEN length(${column})=10 THEN ${column} || 'T00:00:00+08:00' ELSE ${column} END)`;
 
@@ -124,9 +124,15 @@ function recentObservation(stamp:string|null|undefined,now:number,maxAge:number)
 
 function recentFeedQuote(recorded:PublishedQuote,now:number) {
   const {feed_observed_at,feed_snapshot_url,feed_amount_minor}=recorded;
-  if (!feed_observed_at||!feed_snapshot_url||feed_amount_minor==null||
-      !recentObservation(feed_observed_at,now,storefrontFeedAge)) return;
-  return {...recorded,amount_minor:feed_amount_minor,source_url:feed_snapshot_url,recorded_at:feed_observed_at,notes:"近期第三方有货观测"};
+  if (!feed_observed_at||!feed_snapshot_url||feed_amount_minor==null||feed_amount_minor<100||
+      recorded.feed_review_url!==feed_snapshot_url||recorded.feed_outcome!=="in_stock"||
+      recorded.feed_checked_at!==feed_observed_at||
+      !recentObservation(recorded.feed_published_at,now,feedPriceAge)||
+      !recentObservation(feed_observed_at,now,feedPriceAge)||
+      Date.parse(feed_observed_at)>Date.parse(recorded.feed_published_at!)) return;
+  const reference=!recentObservation(feed_observed_at,now,feedStockAge);
+  return {...recorded,amount_minor:feed_amount_minor,source_url:feed_snapshot_url,recorded_at:feed_observed_at,
+    feed_reference:reference,notes:reference?"第三方参考价":"近期第三方有货观测"};
 }
 
 function directStockAvailable(quote:PublishedQuote,now:number) {
@@ -145,8 +151,8 @@ export function catalogStartingPrices(db:ReturnType<typeof directory>,siteIds:re
     const quote=feedQuote??recorded;
     // A merchant's own list price is useful in the directory even when stock is unspecified.
     const directListPrice = quote.source_kind === "official" && !quote.reported_item_url && quote.stock_state !== "unavailable";
-    const reference = quote.storefront_observed === 1 && !feedQuote && !directListPrice;
-    if (reference && (quote.source_kind !== "media" || !quote.reported_item_url ||
+    const archived = quote.storefront_observed === 1 && !feedQuote && !directListPrice;
+    if (archived && (quote.source_kind !== "media" || !quote.reported_item_url ||
       quote.feed_outcome === "out_of_stock" || quote.feed_outcome === "identity_conflict" || quote.feed_outcome === "terms_changed")) continue;
     const title=`${quote.plan} ${quote.product_title??""}`;
     if (unavailableQuote.test(`${title} ${quote.notes}`)||supplementalPayment.test(title)||storefrontTierNeedsReview(quote)) continue;
@@ -156,10 +162,13 @@ export function catalogStartingPrices(db:ReturnType<typeof directory>,siteIds:re
     const precision=amount>0&&amount<0.01?8:Math.max(2,quote.amount_scale??2);
     const cnyAmount=Number(amount.toFixed(precision));
     if (amount>0&&cnyAmount===0) continue;
-    const result=reference?references:prices;
-    if (cnyAmount<(result.get(quote.site_id)?.cnyAmount??Infinity)) {
+    // Reviewed references still take priority over unverified historical list prices.
+    const result=archived?references:prices;
+    const previous=result.get(quote.site_id);
+    if (!previous||cnyAmount<previous.cnyAmount||
+        (cnyAmount===previous.cnyAmount&&previous.referenceAt&&quote.recorded_at>previous.referenceAt)) {
       result.set(quote.site_id,{cnyAmount,period:comparablePeriod(quote.period),converted:quote.currency!=="CNY"&&amount!==0,
-        ...(reference&&{referenceAt:quote.recorded_at})});
+        ...(archived||quote.feed_reference?{referenceAt:quote.recorded_at}:{})});
     }
   }
   for (const [site, price] of references) if (!prices.has(site)) prices.set(site,price);
@@ -208,7 +217,7 @@ export const excludedQuoteLabels={
   unchecked:"暂无近期在售证据",
 } as const;
 export type ExcludedQuote={quote:PricedInCny;state:keyof typeof excludedQuoteLabels;evidenceUrl?:string|null;evidenceAt?:string|null};
-type QuoteGroup={key:string;category:PriceCategory;product:string|null;tier:string|null;period:string;delivery:AiPriceDelivery|null;region:string|null;subcategory:string|null;
+export type QuoteGroup={key:string;category:PriceCategory;product:string|null;tier:string|null;period:string;delivery:AiPriceDelivery|null;region:string|null;subcategory:string|null;
   quotes:PricedInCny[];merchants:number;unconfirmedStorefronts:number;excludedQuotes:ExcludedQuote[]};
 
 function excludedQuote(quote:PricedInCny):ExcludedQuote {
@@ -228,7 +237,8 @@ export function publicPriceBoard(db=directory(),now=Date.now(),includeExcluded=f
   for (const recorded of publishedQuotes(db,true,undefined,visibility)) {
     const feedQuote=recentFeedQuote(recorded,now);
     const quote=feedQuote??recorded;
-    if (quote.storefront_observed&&(unavailableQuote.test(quote.notes)||partialProduct.test(quote.plan)||partialProduct.test(quote.product_title??""))) continue;
+    if (quote.storefront_observed&&(unavailableQuote.test(quote.notes)||unavailableQuote.test(quote.plan)||
+      unavailableQuote.test(quote.product_title??"")||partialProduct.test(quote.plan)||partialProduct.test(quote.product_title??""))) continue;
     const scope=quoteCategory(quote);
     if (!scope) continue;
     const period=boardPeriod(quote,scope.product);

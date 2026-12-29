@@ -32,6 +32,14 @@ export const homeAds: readonly HomeAd[] = [
     cardLabel: "VISA",
   },
   {
+    id: "axis-studio",
+    title: "轴线工作室",
+    description: "三维建模、二维制图、PPT 制作与 Python / C 编程服务。",
+    href: "https://axisstudio.shanhainexus.com/#products",
+    action: "查看产品",
+    logo: "/ad-icons/axis-studio.png",
+  },
+  {
     id: "flowercloud",
     title: "花云 FlowerCloud",
     description: "国际网络节点订阅，提供月付和年付套餐。",

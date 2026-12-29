@@ -5,6 +5,21 @@ import { openDirectory } from "../../lib/directory/db";
 import { avatarCollector,declaredAvatarUrls,prepareAvatar } from "../../lib/directory/merchant-avatar-collection";
 import { findMerchantAvatar,saveMerchantAvatar } from "../../lib/directory/merchant-avatar";
 import { getSite } from "../../lib/directory/read";
+import { readPublicPage } from "../../lib/directory/website-check";
+
+test("independent shop header logos and their image parameters survive collection",async()=>{
+  const page=new URL("https://shop.example.com/");
+  const html='<header><img alt="Partner logo" src="/partner.png"><img class="brand-logo" data-src="/img?file=brand&amp;size=64"></header><img alt="Logo" src="/product.png">';
+  const [asset]=declaredAvatarUrls(html,page,false);
+  assert.equal(asset,"https://shop.example.com/img?file=brand&size=64");
+  assert.deepEqual(declaredAvatarUrls(html,page,true),[]);
+  const paths:string[]=[];
+  await readPublicPage(asset,async url=>{
+    paths.push(url.pathname+url.search);
+    return {status:200,body:"",contentType:"text/plain",truncated:false};
+  },1000,5000,0,"asset");
+  assert.deepEqual(paths,["/robots.txt","/img?file=brand&size=64"]);
+});
 
 test("hosted shops require a logo explicitly bound to their own shop URL",()=>{
   const page=new URL("https://shop.example.com/store/one");

@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { currentMember } from "@/lib/accounts/current";
+import { quoteKeySuffix } from "@/lib/accounts/quote-keys";
+import { QuoteKeyPanel } from "@/components/account/quote-key-panel";
 import { memberActivity } from "@/lib/accounts/activity";
 import { reviewModeration } from "@/lib/directory/reviews";
 import { siteHref } from "@/lib/directory/types";
@@ -27,15 +29,24 @@ export default async function Account({searchParams}:{searchParams:Promise<{page
   const penalty=latestPenalty(directory(),member.id);
 
   return <div className="frame page narrow account-page">
-    <div className="directory-section">
-      <h1>{t("个人中心")}</h1>
-      <form action="/api/account" method="post"><button className="button" name="action" value="logout">{t("退出登录")}</button></form>
+    <div className="subpage-hero">
+      <div className="subpage-hero-copy">
+        <p className="arch-eyebrow">
+          <span className="live-dot" aria-hidden="true" />
+          <span>{t("账号档案")}</span>
+          <span className="arch-eyebrow-sep" aria-hidden="true">/</span>
+          <span className="arch-eyebrow-mono">ACCOUNT</span>
+        </p>
+        <h1>{t("个人中心")}</h1>
+      </div>
+      <form action="/api/account" method="post"><button className="button secondary" name="action" value="logout">{t("退出登录")}</button></form>
     </div>
     <dl className="fact-grid account-details">
       <div><dt>{t("用户名")}</dt><dd>{member.username}{member.developer&&<span className="category-tag account-role">{t("开发者")}</span>}</dd></div>
       <div><dt>{t("注册日期")}</dt><dd>{day(member.created_at)}</dd></div>
     </dl>
     <p className="account-community"><Link className="text-link" href="/community?view=saved">{t("我的收藏")}</Link> · <Link className="text-link" href="/community#compose">{t("去社区发帖")}</Link></p>
+    <QuoteKeyPanel initialSuffix={quoteKeySuffix(directory(),member.id)} />
     {penalty&&<section className="inline-observation" aria-labelledby="account-penalty">
       <h2 id="account-penalty">{t("社区违规通知")}</h2>
       <p>{t(violationCategories[penalty.category])} {t("· 累计 {count} 次", { count: penalty.strike })}</p>

@@ -53,8 +53,8 @@ export function assistantSiteReply(question: string, db: DatabaseSync, visibilit
     return withPage("注册验证码提醒", "/messages", t(registrationCodeAdvice));
   }
   if (/公告|站[内內]通知|\bannouncements?\b/i.test(q)) {
-    const ordinal = /第\s*([123一二三])\s*[条條]/.exec(q)?.[1];
-    const selected = ordinal ? siteAnnouncements["一二三".includes(ordinal) ? "一二三".indexOf(ordinal) : Number(ordinal) - 1]
+    const ordinal = /第\s*([1-4一二三四])\s*[条條]/.exec(q)?.[1];
+    const selected = ordinal ? siteAnnouncements["一二三四".includes(ordinal) ? "一二三四".indexOf(ordinal) : Number(ordinal) - 1]
       : networkTerms.test(q) ? siteAnnouncements.find(item => item.id === "network-proxy-region") : undefined;
     const items = (selected ? [selected] : siteAnnouncements).map(announcement =>
       `- ${t(announcement.title)}${"publishedAt" in announcement ? ` · ${localDay(announcement.publishedAt)}` : ""} · ${announcementText[announcement.id].map(paragraph => t(paragraph)).join(" ")}`);

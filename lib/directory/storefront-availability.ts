@@ -2,6 +2,11 @@ import type { DatabaseSync } from "node:sqlite";
 import { one } from "./db";
 import type { StorefrontObservation } from "./storefront-import";
 
+// PriceMemo v1 uses separate clocks for price references and stock confirmation.
+// Count from the actual observation, never the import, retry or directory run.
+export const feedStockAge = 3 * 60 * 60_000;
+export const feedPriceAge = 72 * 60 * 60_000;
+
 // Allow one missed five-hour refresh before a storefront check expires.
 export const storefrontAvailabilityAge = 10 * 60 * 60_000;
 

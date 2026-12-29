@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { priceMemoProductStorefront, storefrontIdentity } from "../lib/directory/storefront-identity";
+import { canonicalStorefrontProductUrl, priceMemoProductStorefront, storefrontIdentity } from "../lib/directory/storefront-identity";
 import type { StorefrontObservation } from "../lib/directory/storefront-import";
 import { offerText as string,priceMemoCodexVerificationOffer,priceMemoVisibleOffer,visibleAiProduct } from "../lib/directory/storefront-product-evidence";
 
@@ -40,7 +40,7 @@ for (const row of db.prepare(`SELECT website, (${publishedShops}) active FROM si
 }
 db.close();
 
-const requested=productLinks ? new Set(list(JSON.parse(readFileSync(productLinks,"utf8").replace(/^\ufeff/,""))).map(string).filter(Boolean)) : null;
+const requested=productLinks ? new Set(list(JSON.parse(readFileSync(productLinks,"utf8").replace(/^\ufeff/,""))).map(string).filter(Boolean).map(canonicalStorefrontProductUrl)) : null;
 const candidateKeys=new Set<string>(), duplicates=new Set<string>();
 const byProduct = new Map<string, Rated[]>();
 const productOwners = new Map<string,Set<string>>();
@@ -52,7 +52,7 @@ for (const item of list(snapshot?.products)) {
   for (const raw of list(product?.offers)) {
     const offer=object(raw);
     const token=string(offer?.shop_token);
-    const reportedItemUrl=string(offer?.source_url);
+    const reportedItemUrl=canonicalStorefrontProductUrl(string(offer?.source_url));
     if (!offer || offer.currency!=="CNY" || (requested&&!requested.has(reportedItemUrl))) continue;
     const storefront=priceMemoProductStorefront(string(offer.source_platform),token,reportedItemUrl);
     if (!storefront) continue;

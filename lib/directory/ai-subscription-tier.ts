@@ -10,8 +10,18 @@ const yearly = /年付|年卡|年费|\bbilled (?:annually|yearly)\b/i;
 const chatgptTiers=["Go","Plus","Pro 100","Pro 200","Pro 500","Business","Enterprise","Edu"];
 const claudeTiers=["Pro","Max","Ultra","Team","Enterprise"];
 
-export function canonicalAiTier(product:string,label:string) {
+// A storefront may join a family title, the selected SKU and its billing term.
+function tierLabel(label:string) {
   const text=label.normalize("NFKC");
+  const [parent,...options]=text.split(/\s*·\s*/);
+  const multiTier=(part:string)=>part.split(/[/、]/).filter(piece=>tierPattern.test(piece)).length>1;
+  if (!multiTier(parent)) return text;
+  const selected=options.filter(option=>tierPattern.test(option));
+  return selected.length===1&&!multiTier(selected[0])?selected[0]:"";
+}
+
+export function canonicalAiTier(product:string,label:string) {
+  const text=tierLabel(label);
   const match=tierPattern.exec(text);
   if (!match) return;
   const tier=tierNames.get(match[0].toLowerCase().replace(/\s+/g," "))!;
@@ -22,6 +32,10 @@ export function canonicalAiTier(product:string,label:string) {
     const value=/^\s*\(?\s*(?:US\s*)?\$?\s*(\d{3})(?![a-z0-9×倍])/i.exec(suffix)?.[1]??/\$\s*(\d{3})\s*$/i.exec(prefix)?.[1];
     const multiple=usageMultiple(prefix,suffix);
     // Historical aliases refer to a plan name. The vendor's usage limits can change.
+    const denominated=/^\s*(\d+)\s*[x×倍]\s*\(\s*(100|200|500)\s*(?:美元|USD)\s*\)/i.exec(suffix);
+    if (denominated && ({ "5":"100", "10":"100", "20":"200", "50":"500" } as Record<string,string>)[denominated[1]]===denominated[2]) {
+      return "Pro "+denominated[2];
+    }
     const alias=multiple==="5"?"100":multiple==="20"?"200":undefined;
     if((value&&alias&&value!==alias)||(multiple&&!alias)) return;
     const canonical=`Pro ${value??alias??""}`;
@@ -58,12 +72,13 @@ function conflictsWithBillingPeriod(text:string,period:string) {
 export function conflictsWithObservedAiTier(product:string,tier:string,period:string,title:string) {
   const text=title.normalize("NFKC");
   if (conflictsWithBillingPeriod(text,period)) return true;
-  const marker=tierPattern.exec(text);
+  const selected=tierLabel(text);
+  const marker=tierPattern.exec(selected);
   if (!marker) return false;
   const canonical=canonicalAiTier(product,text);
   if (canonical) return canonical!==tier;
-  const suffix=text.slice(marker.index+marker[0].length);
-  const prefix=text.slice(0,marker.index);
+  const suffix=selected.slice(marker.index+marker[0].length);
+  const prefix=selected.slice(0,marker.index);
   // A named usage variant that we cannot map is not comparable to a standard tier.
   if (usageMultiple(prefix,suffix)||/^\s*(?:US\s*)?\$?\s*\d{3}(?!\d)/i.test(suffix)) return true;
   return marker[0].toLowerCase()!==tierPattern.exec(tier)?.[0].toLowerCase();

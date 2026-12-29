@@ -81,6 +81,21 @@ export function HomeAdCarousel({ ads }: { ads: readonly HomeAd[] }) {
         if (!event.currentTarget.contains(event.relatedTarget)) setKeyboardFocus(false);
       }}
     >
+      <div className="home-ad-bar-head">
+        <span className="home-ad-bar-kicker">PARTNER · {t("合作推荐")}</span>
+        {ads.length > 1 && <div className="home-ad-controls">
+          {ads.map((ad, index) => (
+            <button
+              key={ad.id}
+              type="button"
+              className="home-ad-selector"
+              aria-label={t("切换到 {title}", { title: ad.title })}
+              aria-current={index === active ? "true" : undefined}
+              onClick={() => scrollToAd(track.current, index)}
+            />
+          ))}
+        </div>}
+      </div>
       <div
         className="home-ad-track"
         ref={track}
@@ -120,33 +135,21 @@ export function HomeAdCarousel({ ads }: { ads: readonly HomeAd[] }) {
                 <span className="home-ad-label">{t("广告")}</span>
               </span>
               <span className="home-ad-description">{ad.description}</span>
-              <span className="home-ad-action">{ad.action} <ArrowUpRight size={15} aria-hidden="true" /></span>
+              <span className="home-ad-action">{ad.action} <ArrowUpRight size={14} aria-hidden="true" /></span>
             </span>
             <span className="home-ad-art" aria-hidden="true">
               {ad.logo !== undefined ? (
-                <Image className="home-ad-merchant-logo" src={ad.logo} alt="" width={72} height={72} unoptimized />
+                <Image className="home-ad-merchant-logo" src={ad.logo} alt="" width={48} height={48} unoptimized />
               ) : (
                 <span className="home-ad-card" data-brand={ad.id}>
                   <span className="home-ad-card-brand">{ad.cardBrand}</span>
-                  <span className="home-ad-card-network">{ad.cardLabel} {ad.id === "roogoo" && <Nfc size={12} />}</span>
+                  <span className="home-ad-card-network">{ad.cardLabel} {ad.id === "roogoo" && <Nfc size={10} />}</span>
                 </span>
               )}
             </span>
           </a>
         ))}
       </div>
-      {ads.length > 1 && <div className="home-ad-controls">
-        {ads.map((ad, index) => (
-          <button
-            key={ad.id}
-            type="button"
-            className="home-ad-selector"
-            aria-label={t("切换到 {title}", { title: ad.title })}
-            aria-current={index === active ? "true" : undefined}
-            onClick={() => scrollToAd(track.current, index)}
-          />
-        ))}
-      </div>}
     </section>
   );
 }

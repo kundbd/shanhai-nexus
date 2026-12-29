@@ -150,7 +150,7 @@ export function assistantCatalogReply(intent: Intent, db: DatabaseSync, visibili
     const money = quote.currency === "CNY" ? price : t("约 {price}", { price });
     const shop = link(quote.site_name, `${siteHref(quote.site_slug)}#prices`);
     const source = origin(t("原商品页"), quote.reported_item_url) || origin(t("报价来源"), quote.source_url);
-    return `- ${group} · **${money}** · ${shop}${source ? ` · ${source}` : ""} · ${t("报价日期 {date}", { date: observedDay(quote) })}`;
+    return `- ${group} · ${quote.feed_reference ? t("参考价")+" " : ""}**${money}** · ${shop}${source ? ` · ${source}` : ""} · ${t("报价日期 {date}", { date: observedDay(quote) })}`;
   }
   const headline = (scope: string) => t(intent.highest ? "截至 {date}，{scope} 的站内最高可比报价。" : "截至 {date}，{scope} 的站内最低可比报价。", { date: day, scope });
   const empty = (scope: string) => t(intent.todayOnly ? "{scope} 今天暂无可比报价。" : "{scope} 暂无可比报价。", { scope });

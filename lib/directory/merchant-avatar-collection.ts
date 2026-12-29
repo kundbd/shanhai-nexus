@@ -54,7 +54,19 @@ export function declaredAvatarUrls(html:string,page:URL,hosted:boolean) {
     const url=publicUrl(href,page);
     return url?[{url,rank:sizes?.toLowerCase()==="any"?128:Math.min(128,parseInt(sizes??"",10)||32)}]:[];
   }).sort((a,b)=>b.rank-a.rank);
-  return [...new Set([...(logo?[logo]:[]),...icons.map(({url})=>url)].slice(0,4).concat(new URL("/favicon.ico",page).href))];
+  const masthead=html.match(/<header\b[^>]*>([\s\S]*?)<\/header\s*>/i)?.[1]??"";
+  const brandImages:string[]=[];
+  for (const [tag] of masthead.matchAll(/<img\b(?:"[^"]*"|'[^']*'|[^'">]){0,1800}>/gi)) {
+    const attrs=attributes(tag);
+    const identity=[attrs.alt,attrs.class,attrs.id].filter(Boolean).join(" ");
+    if (!/\b(?:logo|brandmark)\b|商标|品牌标识/i.test(identity) || /partner|customer|payment|client-logo/i.test(identity)) continue;
+    const src=attrs["data-src"]||attrs.src;
+    const url=src&&publicUrl(src,page);
+    if (url) brandImages.push(url);
+  }
+  const candidates=new Set([...(logo?[logo]:[]),...icons.map(({url})=>url),...brandImages]);
+  const fallback=new URL("/favicon.ico",page).href;
+  return [...candidates].filter(url=>url!==fallback).slice(0,6).concat(fallback);
 }
 
 async function webp(input:Buffer) {
@@ -156,7 +168,7 @@ export function avatarCollector(wait:(url:URL,signal:AbortSignal)=>Promise<void>
     if (!urls.length) return {avatar:null,reason:"店铺页面未公开独立标识"};
     for (const url of urls) {
       try {
-        const asset=await readPublicPage(url,request(true),maximumInput,8000,0);
+        const asset=await readPublicPage(url,request(true),maximumInput,8000,0,"asset");
         if (asset.truncated) continue;
         const avatar=await prepareAvatar(Buffer.from(asset.body,"base64"));
         if (avatar) return {avatar:{...avatar,sourceUrl:asset.url},reason:"公开标识"};

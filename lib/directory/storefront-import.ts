@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { all, one, transaction } from "./db";
-import { isStorefrontPlatform, storefrontIdentity, storefrontProductPlatform } from "./storefront-identity";
+import { canonicalStorefrontProductUrl, isStorefrontPlatform, storefrontIdentity, storefrontProductPlatform } from "./storefront-identity";
 import { choice, now, textValue, websiteUrl } from "./validation";
 import { audit, persist } from "./write";
 
@@ -57,7 +57,7 @@ export function writeStorefrontObservation(db:DatabaseSync,row:StorefrontObserva
   const category = choice(row.category,["ai-topup","ai-card"] as const,"分类");
   const offers = offersFor(row.offers);
   if (!storefront && isStorefrontPlatform(siteUrl.domain)) throw new Error("发卡平台须提供独立店铺链接。");
-  const reportedItem = row.reportedItemUrl == null ? null : publicUrl(row.reportedItemUrl).url;
+  const reportedItem = row.reportedItemUrl == null ? null : canonicalStorefrontProductUrl(publicUrl(row.reportedItemUrl).url);
   if (reportedItem) {
     const platform=storefrontProductPlatform(reportedItem);
     if (offers.length!==1 || row.relatedStorefronts?.length ||

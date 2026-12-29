@@ -15,6 +15,7 @@ import { reviewSummary } from "@/lib/directory/reviews";
 import { storefrontTierNeedsReview } from "@/lib/directory/price-board";
 import { productHref,productName } from "@/lib/directory/products";
 import { contentVisibility, universalVisibility } from "@/lib/geo/request";
+import { ShareCardButton } from "@/components/site/share-card-button";
 
 export const dynamic = "force-dynamic";
 type Props = {params:Promise<{slug:string}>;searchParams:Promise<Params>};
@@ -64,23 +65,55 @@ export default async function Profile({params,searchParams}:Props) {
   const tags=merchantTags(site.id);
   const tagSeparator = (await getSiteLanguage()) === "en" ? ", " : "、";
   const sections = { basics:"基本信息",prices:productCount?"商品与标价":"价格记录",observation:"山海观察",offers:"产品及服务",incidents:"事件记录",reviews:"用户评价",sources:"来源与说明" };
-  return <div className="frame page directory-page">
-    <div className="crumbs"><Link href="/services">{t("服务目录")}</Link><span>/</span><Link href={categoryHref(site.category_slug)}>{t(site.category_label)}</Link></div>
-    <header className="profile-header">
-      <div>
-        <div className="profile-status">
-          <CatalogBadge site={site}/>
-          {site.lifecycle==="closed" && <span className="category-tag">{t(publicLifecycleLabels.closed)}</span>}
-          <Link className="category-tag" href={categoryHref(site.category_slug)}>{t(site.category_label)}</Link>
-          <ShopRatingBadge href="#reviews" summary={ratings}/>
-        </div>
-        <div className="profile-merchant-name"><MerchantAvatar site={site} size={56}/><h1>{site.name}</h1></div>
-        {site.summary&&<p>{visibility.filterText(site.summary)}</p>}
+  return <div className="frame page directory-page profile-page">
+    <div className="crumbs"><Link href="/services">{t("服务目录")}</Link><span>/</span><Link href={categoryHref(site.category_slug)}>{t(site.category_label)}</Link><span>/</span><span>{site.name}</span></div>
+    <div className="profile-header terminal-panel">
+      <div className="terminal-panel-chrome">
+        <div className="market-stage-dots" aria-hidden="true"><span /><span /><span /></div>
+        <span className="market-stage-label" title={site.domain}>
+          <span className="profile-chrome-prefix">MERCHANT PROFILE · </span>
+          {site.domain.toUpperCase()}
+        </span>
+        <span className="terminal-panel-status">
+          <span className="live-dot" aria-hidden="true" />
+          <span>{t("更新")} {day(site.updated_at)}</span>
+        </span>
       </div>
-      {visibility.linkAllowed(site.website)&&<div className="profile-actions">
-        <a className="button" href={site.website} rel="noreferrer" target="_blank">{site.hosted_storefront?t("访问店铺"):t("访问官网")}</a>
-      </div>}
-    </header>
+      <div className="profile-header-inner">
+        <div>
+          <div className="profile-status">
+            <CatalogBadge site={site}/>
+            {site.lifecycle==="closed" && <span className="category-tag">{t(publicLifecycleLabels.closed)}</span>}
+            <Link className="category-tag" href={categoryHref(site.category_slug)}>{t(site.category_label)}</Link>
+            <ShopRatingBadge href="#reviews" summary={ratings}/>
+          </div>
+          <div className="profile-merchant-name"><MerchantAvatar site={site} size={56}/><h1>{site.name}</h1></div>
+          {site.summary&&<p>{visibility.filterText(site.summary)}</p>}
+        </div>
+        <div className="profile-actions">
+          <ShareCardButton
+            label="分享档案图"
+            payload={{
+              badge: t(site.category_label),
+              title: site.name,
+              subtitle: site.domain + (site.summary ? ` · ${visibility.filterText(site.summary)}` : ""),
+              metrics: [
+                { label: t("综合评分"), value: ratings.average !== null ? `${ratings.average.toFixed(1)} / 5` : t("暂无评分"), highlight: ratings.average !== null },
+                { label: t("评分人数"), value: String(ratings.ratings) },
+                { label: t("公开报价数"), value: String(current.length) },
+              ],
+              rows: current.slice(0, 3).map((item) => ({
+                left: visibility.filterText(item.plan),
+                right: priceLabel(item),
+              })),
+              footer: `${t("档案更新")} ${day(site.updated_at)} · ${t("了解清楚，再做选择。")}`,
+              filename: `shanhai-${site.slug}`,
+            }}
+          />
+          {visibility.linkAllowed(site.website)&&<a className="button primary" href={site.website} rel="noreferrer" target="_blank">{site.hosted_storefront?t("访问店铺"):t("访问官网")}</a>}
+        </div>
+      </div>
+    </div>
     <div className="profile-layout">
       <aside><nav className="profile-nav" aria-label={t("档案章节")}>{Object.entries(sections).map(([key,label])=><a key={key} href={`#${key}`}>{t(label)}</a>)}</nav></aside>
       <div className="profile-content">

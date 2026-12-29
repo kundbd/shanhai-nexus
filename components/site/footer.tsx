@@ -15,6 +15,7 @@ export async function Footer() {
         <Link href="/policy#privacy">{t("隐私政策")}</Link>
         <Link href="/policy#disclaimer">{t("免责声明")}</Link>
         <Link href="/contact#cooperation">{t("合作联系")}</Link>
+        <Link href="/docs/quotes-api">{t("报价 API")}</Link>
       </nav>
       <span className="version">{brand.version}</span>
     </div>

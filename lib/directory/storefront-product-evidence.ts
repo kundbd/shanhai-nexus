@@ -55,6 +55,18 @@ export function priceMemoCodexVerificationOffer(row:Record<string,unknown>,shopH
     /已接[码马]|未接[码马]|免(?:手机|短信)?验证|补差价|退款专用|押金/.test(evidence.original))return;
   const single=/单次|一次性|限一次|(?:^|\D)1\s*次/.test(evidence.original)&&!/包月|月卡|年卡|\d+\s*次套餐/.test(evidence.original);
   const offer:StorefrontObservation["offers"][number]={plan:codexVerificationProduct,cnyMinor:evidence.cnyMinor,
-    period:single?"每次":"计价单位未注明",...(evidence.notes?{notes:evidence.notes}:{})};
+    period:single?"每次":"计价单位未注明",productTitle:evidence.original.replace(/\s+/g," ").slice(0,180),
+    ...(evidence.notes?{notes:evidence.notes}:{})};
   return {name:evidence.name,checked:evidence.checked,offer,category:"ai-card" as const,score:Number(single)};
+}
+
+export function snapshotOffer(productType:unknown,plan:string,row:Record<string,unknown>,handle:string,clock:number) {
+  if (productType==="service"&&plan==="手机接码") return priceMemoCodexVerificationOffer(row,handle,clock);
+  if (visibleAiProduct(productType,plan)) return priceMemoVisibleOffer(plan,row,handle,clock);
+}
+
+// Preserve numbers and semantic symbols (for example ✅ and ❌) when comparing two listings.
+export function comparableStorefrontTitle(title:string) {
+  return title.normalize("NFKC").toLowerCase().replace(/[🔥✨⭐🌟💥🎉🎊💎🌈🎁🚀💫🌸🩷💖🎀🌹💗💝]\uFE0F?/gu,"")
+    .replace(/(?<=\d)\s+(?=\d)/g,"\u0000").replace(/\s+/g,"");
 }

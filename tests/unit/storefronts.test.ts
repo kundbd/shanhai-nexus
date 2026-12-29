@@ -45,6 +45,11 @@ test("original product routes distinguish hosted shops within the PriceMemo plat
   assert.equal(priceMemoProductStorefront("ldxp","ShopAb","https://wzyp.cn/item/123")?.key,"wzyp.cn/ShopAb");
   assert.equal(priceMemoProductStorefront("ldxp","catfk:ShopAb","https://catfk.com/item/123")?.key,"catfk.com/ShopAb");
   assert.equal(priceMemoProductStorefront("16688","16688-S123","https://www.16688.com.cn/goods/G789")?.key,"16688.com.cn/S123");
+  assert.equal(priceMemoProductStorefront("16688","16688-S123","https://www.16688.store/goods/G789")?.key,"16688.com.cn/S123");
+  assert.equal(priceMemoProductStorefront("16688","16688-S123","https://www.16688.store.example.com/goods/G789"),null);
+  assert.equal(priceMemoProductStorefront("16688","16688-S123","https://www.16688.store/goods/G789?shop=other"),null);
+  assert.equal(priceMemoProductStorefront("yunmao","catfk:ShopAb","https://catfk.com/item/123")?.key,"catfk.com/ShopAb");
+  assert.equal(priceMemoProductStorefront("yunmao","ShopAb","https://catfk.com/item/123"),null);
   assert.equal(priceMemoProductStorefront("ldxp","catfk:ShopAb","https://wzyp.cn/item/123"),null);
   assert.equal(priceMemoProductStorefront("ldxp","ShopAb","https://catfk.com/item/123"),null);
   assert.equal(priceMemoProductStorefront("ldxp","ShopAb","https://wzyp.cn/shop/SomeOtherShop"),null);
@@ -140,7 +145,7 @@ test("a priced subscription or account can enter the catalog with an unknown ter
 test("Codex verification offers require an explicit standalone service and preserve the billing unit",()=>{
   const listing={original_name:"Codex 单次接码",delivery_type:"verification_service",currency:"CNY",price:3,
     observed_at:"2026-01-03T03:00:00.000Z"};
-  assert.deepEqual(priceMemoCodexVerificationOffer(listing,"shop")?.offer,{plan:"Codex 接码",period:"每次",cnyMinor:300});
+  assert.deepEqual(priceMemoCodexVerificationOffer(listing,"shop")?.offer,{plan:"Codex 接码",period:"每次",cnyMinor:300,productTitle:"Codex 单次接码"});
   assert.equal(priceMemoCodexVerificationOffer({...listing,original_name:"Codex 接码"},"shop")?.offer.period,"计价单位未注明");
   assert.equal(priceMemoCodexVerificationOffer({...listing,original_name:"Codex Plus 已接马"},"shop"),undefined);
   assert.equal(priceMemoCodexVerificationOffer({...listing,delivery_type:"subscription_recharge"},"shop"),undefined);
@@ -212,7 +217,7 @@ test("a dated PriceMemo observation exposes both references without granting mer
     const lease=claimRefresh(db,Date.now())!;
     assert.equal(one(db,"SELECT 1 FROM directory_refresh_targets WHERE run_id=? AND site_id=?",lease.run.id,site.id),undefined);
     assert.equal(one(db,"SELECT 1 FROM directory_refresh_targets WHERE run_id=? AND site_id=?",lease.run.id,ldxp.siteId),undefined);
-    const [repeat]=importStorefronts(db,[{...item,sourceUrl,reportedItemUrl}]);
+    const [repeat]=importStorefronts(db,[{...item,sourceUrl,reportedItemUrl:reportedItemUrl.replace("16688.com.cn","16688.store")}]);
     assert.ok(!("error" in repeat)&&!repeat.created&&repeat.prices===0);
   } finally { db.close(); }
 });

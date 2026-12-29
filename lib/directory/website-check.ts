@@ -77,10 +77,10 @@ async function requestStep(request:Visit,url:URL,signal:AbortSignal,maxBytes:num
 
 const redirected = (status:number) => [301,302,303,307,308].includes(status);
 
-export async function readPublicPage(input:string,request:Visit=visit,maxBytes=96_000,deadline=18_000,retries=1,approvedExport=false) {
+export async function readPublicPage(input:string,request:Visit=visit,maxBytes=96_000,deadline=18_000,retries=1,approvedExport:boolean|"asset"=false) {
   const original=websiteUrl(input);
   let url=new URL(original.url);
-  if (!approvedExport || url.search!=="?format=json") url.search="";
+  if (approvedExport!=="asset" && (!approvedExport || url.search!=="?format=json")) url.search="";
   const signal=AbortSignal.timeout(deadline);
   const rules=new Map<string,string>();
   for (let step=0;step<4;step++) {
@@ -107,7 +107,7 @@ export async function readPublicPage(input:string,request:Visit=visit,maxBytes=9
       const next=websiteUrl(new URL(page.location,url).href);
       if (next.registrable!==original.registrable) throw new Error(`跳往其他注册域（${next.registrable}），需人工确认`);
       url=new URL(next.url);
-      url.search="";
+      if (approvedExport!=="asset") url.search="";
       continue;
     }
     if (page.status<200||page.status>=300) throw new Error(`公开页面返回 HTTP ${page.status}`);

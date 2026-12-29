@@ -3,13 +3,14 @@ import { test } from "node:test";
 import { all,openDirectory,one } from "../../lib/directory/db";
 import { saveDiscoverySource } from "../../lib/directory/discovery";
 import { exchangeRateFeed,parseExchangeRates,saveExchangeRates,toCnyMinor } from "../../lib/directory/exchange-rates";
-import { catalogStartingPrices,currentPublicQuotes,publicPriceBoard,storefrontTierNeedsReview } from "../../lib/directory/price-board";
+import { selectSubscription } from "../../lib/directory/subscription-selection";
+import { aiPriceDeliveryLabels,catalogStartingPrices,currentPublicQuotes,publicPriceBoard,storefrontTierNeedsReview } from "../../lib/directory/price-board";
 import { aiSubscriptionTier } from "../../lib/directory/ai-subscription-tier";
 import { directoryRefreshInterval } from "../../lib/directory/refresh-state";
 import { verifiedQuoteAmount } from "../../lib/directory/refresh-quotes";
 import { checkStorefrontQuotes,runDirectoryRefresh } from "../../lib/directory/run-refresh";
-import { saveObservedStorefrontAvailability,storefrontAvailabilityAge } from "../../lib/directory/storefront-availability";
-import { refreshStorefrontFeed,storefrontFeedAge } from "../../lib/directory/storefront-feed";
+import { feedPriceAge,feedStockAge,saveObservedStorefrontAvailability,storefrontAvailabilityAge } from "../../lib/directory/storefront-availability";
+import { refreshStorefrontFeed } from "../../lib/directory/storefront-feed";
 import { importStorefronts,type StorefrontObservation } from "../../lib/directory/storefront-import";
 import { getSite,publicPrices } from "../../lib/directory/read";
 import type { Visit } from "../../lib/directory/website-check";
@@ -189,55 +190,116 @@ test("the directory uses listed prices while comparisons require fresh stock, an
   assert.equal(publicPrices(shop.siteId,db)[0].amount_minor,5800);
 });
 
+test("index and terminal agree on a tier, period and delivery even when another delivery has more quotes",()=>{
+  const plans=[
+    {tier:"Plus",period:"月",delivery:"other",count:17},
+    {tier:"Plus",period:"月",delivery:"topup",count:11},
+    {tier:"Plus",period:"年",delivery:"code",count:2},
+    {tier:"Pro 100",period:"年",delivery:"account",count:1},
+    {tier:"Pro 100",period:"月",delivery:"topup",count:0},
+  ] as const;
+  const available=(p:{count:number})=>p.count>0;
+  assert.equal(selectSubscription(plans,aiPriceDeliveryLabels,available).group,plans[1]);
+  assert.equal(selectSubscription(plans,aiPriceDeliveryLabels,available,{billing:"year"}).group,plans[2]);
+  assert.equal(selectSubscription(plans,aiPriceDeliveryLabels,available,{tier:"Pro 100"}).group,plans[3]);
+  assert.equal(selectSubscription(plans,aiPriceDeliveryLabels,available,{tier:"Pro 100",billing:"month"}).group,plans[4]);
+  assert.equal(selectSubscription(plans,aiPriceDeliveryLabels,available,{delivery:"account"}).group,undefined);
+});
+
 test("recent feed observations take precedence over third-party list prices and leave comparisons when stock changes",async()=>{
   using db=openDirectory(":memory:");
   const website="https://wzyp.cn/shop/feed-fixture";
   const archive="https://ai.pricememo.cn/data/v1/snapshots/9.json";
   const plan="ChatGPT Plus · 代充", title="ChatGPT Plus 月卡代充";
   const item=(key:string)=>`https://wzyp.cn/item/${key}`;
-  const keys=["current","old","wrong-shop","unavailable"];
+  const keys=["current","old","wrong-shop","unavailable","changed","unknown-title"];
   const shops=importStorefronts(db,keys.map(key=>({name:"快照测试店",website,sourceUrl:archive,reportedItemUrl:item(key),
     category:"ai-topup",observedAt:"2026-01-01T00:00:00.000Z",offers:[{plan,productTitle:title,period:"1个月",cnyMinor:key==="old"?5800:3800}]})));
   assert.ok(shops.every(shop=>!("error" in shop)));
   if("error" in shops[0]) assert.fail(shops[0].error);
+  db.prepare("UPDATE price_records SET product_title=NULL WHERE reported_item_url=?").run(item("unknown-title"));
+  const siteCount=db.prepare("SELECT COUNT(*) n FROM sites").get()?.n;
   let now=Date.parse("2026-01-03T01:00:00Z"), id=10;
   const date=(time:number)=>new Date(time).toISOString();
   const offer=(key:string)=>({shop_token:key==="wrong-shop"?"wrong-owner":"feed-fixture",shop_name:"快照测试店",source_platform:"ldxp",
-    source_url:item(key),original_name:title,currency:"CNY",price:99,observed_at:date(now-(key==="old"?10_800_000:30_000)),
+    source_url:item(key),original_name:key==="current"?"🔥ＣｈａｔＧＰＴ PLUS 月卡代充":key==="changed"?title+"/可成品":title,currency:"CNY",price:99,observed_at:date(now-(key==="old"?feedStockAge+1001:key==="new"?feedStockAge:30_000)),
     delivery_type:"subscription_recharge",service_period:"one_month",stock_status:key==="unavailable"||id>10?"out_of_stock":"in_stock",
     is_comparable:true,is_trusted_price:true});
   let snapshotRequests=0;
-  const visit:Visit=async url=>{
+  const visit:Visit=async (url,_signal,maxBytes)=>{
     const metadata={schema_version:"price-radar.v1",snapshot_id:String(id),
       snapshot_url:`https://ai.pricememo.cn/data/v1/snapshots/${id}.json`,published_at:date(now-1000),stale:false};
     if(url.pathname==="/robots.txt") return {status:200,body:"User-agent: *\nAllow: /data/",contentType:"text/plain",truncated:false};
     const pointer=url.pathname==="/data/latest.json";
-    if(!pointer) snapshotRequests++;
+    if(!pointer) {
+      snapshotRequests++;
+      if(maxBytes<37_502_881) return {status:200,body:"",contentType:"application/json",truncated:true};
+    }
     return {status:200,body:JSON.stringify(pointer?metadata:{...metadata,products:[{
-      display_name:"ChatGPT Plus",product_type:"subscription",offers:keys.map(offer),
+      display_name:"ChatGPT Plus",product_type:"subscription",offers:[...keys.map(offer),offer("new"),offer("new"),
+        offer("conflict"),{...offer("conflict"),shop_token:"another-shop"},{...offer("stranger"),shop_token:"unlisted"},
+        {...offer("sold"),stock_count:0},{...offer("unconfirmed"),stock_confirmed:false}],
     }]}),contentType:"application/json",truncated:false};
   };
   const live=(stamp=now)=>publicPriceBoard(db,stamp).groups.find(group=>group.tier==="Plus"&&group.delivery==="topup"&&group.period==="月")?.quotes;
   assert.deepEqual(live(),[]);
   assert.equal(catalogStartingPrices(db,[shops[0].siteId],now).get(shops[0].siteId)?.referenceAt,"2026-01-01T00:00:00.000Z");
-  assert.deepEqual(await refreshStorefrontFeed(db,visit,()=>now,1),{state:"updated",quotes:1,snapshot:"https://ai.pricememo.cn/data/v1/snapshots/10.json",publishedAt:date(now-1000)});
+  assert.deepEqual(await refreshStorefrontFeed(db,visit,()=>now,1),{state:"updated",quotes:2,snapshot:"https://ai.pricememo.cn/data/v1/snapshots/10.json",publishedAt:date(now-1000)});
   assert.equal(snapshotRequests,1);
-  assert.deepEqual(live()?.map(quote=>[quote.cny_minor,quote.reported_item_url,quote.source_url]),[[9900,item("current"),"https://ai.pricememo.cn/data/v1/snapshots/10.json"]]);
+  assert.deepEqual(live()?.map(quote=>[quote.cny_minor,quote.reported_item_url,quote.source_url]),["current","new"].map(key=>[9900,item(key),"https://ai.pricememo.cn/data/v1/snapshots/10.json"]));
   assert.deepEqual(catalogStartingPrices(db,[shops[0].siteId],now).get(shops[0].siteId),{cnyAmount:99,period:"月",converted:false});
   const reviewed=publicPriceBoard(db,now,true).groups.find(group=>group.delivery==="topup")?.excludedQuotes;
-  assert.deepEqual(reviewed?.map(row=>row.state),["stale","identity_conflict","out_of_stock"]);
+  assert.deepEqual(reviewed?.map(row=>row.state),["stale","identity_conflict","out_of_stock","terms_changed","uncertain"]);
   assert.equal(reviewed?.[2].evidenceUrl,"https://ai.pricememo.cn/data/v1/snapshots/10.json");
-  assert.deepEqual(live(now+storefrontFeedAge),[]);
+  assert.deepEqual(live(now+5*60*60_000)?.map(q=>[q.reported_item_url,q.recorded_at]),
+    ["current","new"].map(key=>[item(key),offer(key).observed_at]));
+  assert.equal(live(now+feedStockAge)?.length,2);
   assert.equal((await refreshStorefrontFeed(db,visit,()=>now+120_000,1)).state,"skipped");
   assert.equal(snapshotRequests,1);
-  now+=300_000;
-  id++;
-  assert.equal((await refreshStorefrontFeed(db,visit,()=>now,2)).state,"updated");
+  assert.equal((await refreshStorefrontFeed(db,visit,()=>now+120_000)).state,"updated");
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM sites").get()?.n,siteCount);
+  // A failed attempt cannot renew the last successful snapshot.
+  assert.equal((await refreshStorefrontFeed(db,async()=>{throw new Error("offline");},()=>now+5*60*60_000,2)).state,"unavailable");
+  assert.equal(live(now+7*60*60_000)?.length,2);
+  const delayed=live(now+8*60*60_000)!;
+  assert.equal(delayed.length,2);
+  assert.ok(delayed.every(quote=>quote.feed_reference));
+  assert.equal(catalogStartingPrices(db,[shops[0].siteId],now+8*60*60_000).get(shops[0].siteId)?.referenceAt,date(now-30_000));
+  // Expiry is per item. A failed read cannot make the offer newer.
+  assert.deepEqual(live(now+feedPriceAge-feedStockAge+1)?.map(q=>q.reported_item_url),[item("current")]);
+  assert.deepEqual(live(now+feedPriceAge),[]);
+  // The pointer can be delayed even though every accepted observation was
+  // fresh at publication. Retry just the pointer if the file is unchanged.
+  const hour=3_600_000;
+  const delayedVisit=(metadata:Record<string,unknown>):Visit=>async (...args)=>{
+    const page=await visit(...args);
+    if (args[0].pathname==="/robots.txt") return page;
+    return {...page,body:JSON.stringify({...JSON.parse(page.body),snapshot_id:"11",stock_confirm_hours:3,
+      snapshot_url:"https://ai.pricememo.cn/data/v1/snapshots/11.json",...metadata})};
+  };
+  const recovered=delayedVisit({stale_offer_hours:72});
+  assert.equal((await refreshStorefrontFeed(db,recovered,()=>now+5*hour+120_000,"retry")).state,"skipped");
+  assert.equal((await refreshStorefrontFeed(db,delayedVisit({}),()=>now+6*hour,"retry")).state,"unavailable");
+  assert.equal((await refreshStorefrontFeed(db,delayedVisit({stale_offer_hours:24}),()=>now+7*hour,"retry")).state,"unavailable");
+  assert.equal((await refreshStorefrontFeed(db,delayedVisit({stale_offer_hours:72,product_count:2}),()=>now+8*hour,"retry")).state,"unavailable");
+  assert.equal((await refreshStorefrontFeed(db,delayedVisit({stale:true}),()=>now+9*hour,"retry")).state,"unavailable");
+  assert.equal(live(now+9*hour)?.[0].source_url,"https://ai.pricememo.cn/data/v1/snapshots/10.json");
+  assert.equal((await refreshStorefrontFeed(db,recovered,()=>now+12*hour,"retry")).state,"updated");
+  const requestsAfterUpdate=snapshotRequests;
+  assert.equal((await refreshStorefrontFeed(db,recovered,()=>now+13*hour,"retry")).state,"unchanged");
+  assert.equal(snapshotRequests,requestsAfterUpdate);
+  assert.equal(db.prepare("SELECT run_id FROM storefront_feed_state").get()?.run_id,2);
+  assert.deepEqual(live(now+13*hour)?.map(q=>[q.feed_reference,q.recorded_at,q.source_url]),
+    ["current","new"].map(key=>[true,offer(key).observed_at,"https://ai.pricememo.cn/data/v1/snapshots/11.json"]));
+  assert.deepEqual(live(now+feedPriceAge),[]);
+  now+=14*hour;
+  id=12;
+  assert.equal((await refreshStorefrontFeed(db,visit,()=>now,3)).state,"updated");
   assert.deepEqual(live(),[]);
   assert.deepEqual(catalogStartingPrices(db,[shops[0].siteId],now).get(shops[0].siteId),
     {cnyAmount:58,period:"月",converted:false,referenceAt:"2026-01-01T00:00:00.000Z"});
-  assert.equal(publicPrices(shops[0].siteId,db).length,4);
-  assert.deepEqual(publicPrices(shops[0].siteId,db).map(price=>price.amount_minor).sort((a,b)=>a-b),[3800,3800,3800,5800]);
+  assert.equal(publicPrices(shops[0].siteId,db).length,7);
+  assert.deepEqual(publicPrices(shops[0].siteId,db).map(price=>price.amount_minor).sort((a,b)=>a-b),[3800,3800,3800,3800,3800,5800,9900]);
 });
 
 test("quote extraction uses the exact plan and billing period, retaining ambiguous or regional mismatches",()=>{

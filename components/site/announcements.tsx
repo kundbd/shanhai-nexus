@@ -3,7 +3,7 @@
 import { useSiteLanguage, useTranslations } from "@/components/site/language";
 
 import Link from "next/link";
-import { ChevronDown } from "lucide-react";
+import { Bell, ChevronDown } from "lucide-react";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { siteAnnouncements, type SiteAnnouncement } from "@/lib/site-announcements";
 
@@ -62,12 +62,13 @@ export function MessagesLink({ active, onClick }: { active: boolean; onClick: ()
   return (
     <Link
       href="/messages"
-      className="header-messages"
+      className="header-messages icon-button"
       aria-current={active ? "page" : undefined}
-      aria-label={hasUnread ? t("消息，有未读公告") : undefined}
+      aria-label={hasUnread ? t("消息，有未读公告") : t("消息")}
+      title={t("消息")}
       onClick={onClick}
     >
-      {t("消息")}
+      <Bell size={17} aria-hidden="true" />
       {hasUnread && <span className="announcement-unread" aria-hidden="true" />}
     </Link>
   );

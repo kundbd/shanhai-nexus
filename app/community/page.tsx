@@ -12,6 +12,8 @@ import { PostCard } from "@/components/community/post-card";
 import { currentMember } from "@/lib/accounts/current";
 import { accountEntryHref } from "@/lib/accounts/paths";
 import { communityFeed,feedSize } from "@/lib/community/posts";
+import { listSites } from "@/lib/directory/read";
+import { siteHref } from "@/lib/directory/types";
 import { contentVisibility } from "@/lib/geo/request";
 
 export const dynamic="force-dynamic";
@@ -37,11 +39,38 @@ export default async function Community({searchParams}:{searchParams:Promise<Par
   const member=await currentMember(view==="saved");
   if(view==="saved"&&!member)redirect(accountEntryHref("login","/community?view=saved"));
   const login=accountEntryHref("login","/community#compose");
+  const visibility=await contentVisibility();
   const posts=view!=="reviews"?communityFeed(page,member?.id,view==="saved"):[];
+  const recentPulse=view==="posts"&&page===1?listSites({size:4,lifecycle:"current",sort:"recent",visibility}).rows:[];
   return <div className="frame page narrow directory-page community-page">
-    <header className="catalog-heading"><h1>{t("评论社区")}</h1><p>{t("分享数字服务的使用体验，浏览匿名商家评价。")}</p></header>
+    <div className="subpage-hero">
+      <div className="subpage-hero-copy">
+        <p className="arch-eyebrow">
+          <span className="live-dot" aria-hidden="true" />
+          <span>{t("用户交流")}</span>
+          <span className="arch-eyebrow-sep" aria-hidden="true">/</span>
+          <span className="arch-eyebrow-mono">COMMUNITY</span>
+        </p>
+        <h1>{t("评论社区")}</h1>
+        <p>{t("分享数字服务的使用体验，浏览匿名商家评价。")}</p>
+      </div>
+    </div>
     <nav className="filter-pills social-tabs" aria-label={t("社区栏目")}>{views.map(({id,label})=><Link key={id} href={pageHref(id,1)}
       prefetch={false} aria-current={view===id?"page":undefined}>{t(label)}</Link>)}</nav>
+    {!!recentPulse.length&&<section className="community-pulse" aria-label={t("近期目录动态")}>
+      <div className="community-pulse-head">
+        <span className="live-badge"><span className="live-dot" aria-hidden="true" />{t("近期目录更新 · 点击可查看档案并匿名点评")}</span>
+        <Link href="/services" className="text-link" prefetch={false}>{t("全部目录")}</Link>
+      </div>
+      <div className="community-pulse-grid">
+        {recentPulse.map((site) => (
+          <Link key={site.id} href={`${siteHref(site.slug)}#reviews`} className="community-pulse-card" prefetch={false}>
+            <strong>{site.name}</strong>
+            <span>{t(site.category_label)} · {day(site.updated_at)}</span>
+          </Link>
+        ))}
+      </div>
+    </section>}
     {view==="reviews"?<ReviewThreads page={page}/>:<>
       {view==="posts"&&<section id="compose" aria-label={t("发表帖子")}>
         {member?<PostComposer username={member.username} loginHref={login}/>:

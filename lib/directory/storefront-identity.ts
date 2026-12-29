@@ -25,9 +25,14 @@ export function isStorefrontPlatform(domain: string) {
   return Object.hasOwn(platformHosts, domain);
 }
 
+// The platform redirects this exact goods route to the same item on its canonical domain.
+export function canonicalStorefrontProductUrl(value:string) {
+  return value.replace(/^https:\/\/www\.16688\.store\/(goods\/G\d+)$/, "https://www.16688.com.cn/$1");
+}
+
 export function storefrontProductPlatform(value: string) {
   try {
-    const url = new URL(websiteUrl(value).url);
+    const url = new URL(websiteUrl(canonicalStorefrontProductUrl(value)).url);
     if (url.protocol!=="https:" || url.search) return null;
     const platform = platformHosts[url.hostname.replace(/^www\./,"")];
     if (platform==="16688.com.cn") return /^\/goods\/G\d+$/.test(url.pathname)?platform:null;
@@ -43,7 +48,7 @@ export function priceMemoProductStorefront(sourcePlatform: string, token: string
   if (platform==="16688.com.cn" && sourcePlatform==="16688" && /^16688-S\d{3,12}$/.test(token)) {
     return storefrontIdentity("https://www.16688.com.cn/shop/"+token.slice(6));
   }
-  if (platform==="catfk.com" && ["ldxp","catfk"].includes(sourcePlatform) && /^catfk:[A-Za-z0-9_-]{1,80}$/.test(token)) {
+  if (platform==="catfk.com" && ["ldxp","catfk","yunmao"].includes(sourcePlatform) && /^catfk:[A-Za-z0-9_-]{1,80}$/.test(token)) {
     return storefrontIdentity("https://catfk.com/shop/"+token.slice(6));
   }
   if (platform==="wzyp.cn" && sourcePlatform==="ldxp" && /^[A-Za-z0-9_-]{1,80}$/.test(token)) {

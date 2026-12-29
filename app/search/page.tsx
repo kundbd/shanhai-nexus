@@ -54,8 +54,19 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
     return params.size ? `/search?${params}` : "/search";
   }
 
-  return <div className="frame page narrow directory-page">
-    <div className="catalog-heading"><p className="print-label">{t("检索")}</p><h1>{t("搜索山海知序")}</h1></div>
+  return <div className="frame page narrow directory-page search-page">
+    <div className="subpage-hero">
+      <div className="subpage-hero-copy">
+        <p className="arch-eyebrow">
+          <span className="live-dot" aria-hidden="true" />
+          <span>{t("全站检索")}</span>
+          <span className="arch-eyebrow-sep" aria-hidden="true">/</span>
+          <span className="arch-eyebrow-mono">SEARCH</span>
+        </p>
+        <h1>{t("搜索山海知序")}</h1>
+        <p>{t("可查找服务商、商品报价、山海观察及站内实用工具。")}</p>
+      </div>
+    </div>
     <PublicSearch q={query} />
     <nav className="filter-pills" aria-label={t("按结果类型筛选")}>
       <Link href={href()} prefetch={false} aria-current={!active ? "page" : undefined}>{t("全部")}{" "}<span>{allTotal}</span></Link>

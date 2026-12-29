@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { directoryStats,listPublicCategories,listSites } from "@/lib/directory/read";
 import { categoryHref,type Category } from "@/lib/directory/types";
 import { day,SiteTable } from "./display";
+import { RelayCostSimulator } from "./relay-cost-simulator";
 import { categoryGroups,operators,publicCategorySlug,publicLifecycleLabels,reachabilityLabels } from "@/lib/directory/taxonomy";
 import { contentVisibility } from "@/lib/geo/request";
 
@@ -68,11 +69,32 @@ export async function CatalogPage({ input, fixed }: { input: Params; fixed?: Cat
     return `${base}?${params}`;
   }
   return <div className="frame page directory-page">
-    {fixed && <div className="crumbs"><Link href="/services">{t("服务目录")}</Link><span>/</span>{t(fixed.label)}</div>}
-    <div className="catalog-heading"><h1>{t(fixed?.label ?? "服务目录")}</h1><p>{t(fixed?.description ?? "按分类、商家名称、官网域名或公开商品查找服务档案。")}</p></div>
-    <p className="catalog-count">{t("公开 {count} 家 · 有公开报价 {priced} 家", { count: stats.total, priced: stats.priced })}{stats.last && " · " + t("最近更新 {date}", { date: day(stats.last) })}</p>
+    {fixed && <div className="crumbs"><Link href="/services">{t("服务目录")}</Link><span>/</span><span>{t(fixed.label)}</span></div>}
+    <div className="subpage-hero">
+      <div className="subpage-hero-copy">
+        <p className="arch-eyebrow">
+          <span className="live-dot" aria-hidden="true" />
+          <span>{fixed ? t("分类目录") : t("服务目录")}</span>
+          <span className="arch-eyebrow-sep" aria-hidden="true">/</span>
+          <span className="arch-eyebrow-mono">{(fixed?.slug ?? "DIRECTORY").toUpperCase()}</span>
+        </p>
+        <h1>{t(fixed?.label ?? "服务目录")}</h1>
+        <p>{t(fixed?.description ?? "按分类、商家名称、官网域名或公开商品查找服务档案。")}</p>
+      </div>
+      <div className="subpage-kpi-strip" aria-label={t("目录统计")}>
+        <div><span>{t("公开商家")}</span><strong>{stats.total}</strong></div>
+        <div><span>{t("有公开报价")}</span><strong>{stats.priced}</strong></div>
+        {stats.last && <div><span>{t("最近更新")}</span><strong>{day(stats.last)}</strong></div>}
+      </div>
+    </div>
+    {fixed?.slug === "ai-relay" && <RelayCostSimulator visibility={visibility} />}
     {!!childCategories.length && <nav className="child-categories" aria-label={t("子分类")}>{childCategories.map((item)=><Link key={item.slug} href={categoryHref(item.slug)}>{t(item.label)}</Link>)}</nav>}
-    {!fixed && <nav className="child-categories" aria-label={t("重点目录")}><Link href="/services?group=priority">{t("重点类别")}</Link>{categoryGroups["ai-retail"].some(item=>visibility.categoryAllowed(item))&&<Link href="/services?group=ai-retail">{t("AI 代充与卡网")}</Link>}{connections&&<Link href="/services?group=connections" prefetch={false}>{t("网络服务")}</Link>}<Link href="/services?group=all">{t("全部服务")}</Link></nav>}
+    {!fixed && <nav className="child-categories" aria-label={t("重点目录")}>
+      <Link href="/services?group=priority" aria-current={group === "priority" ? "page" : undefined}>{t("重点类别")}</Link>
+      {categoryGroups["ai-retail"].some(item=>visibility.categoryAllowed(item))&&<Link href="/services?group=ai-retail" aria-current={group === "ai-retail" ? "page" : undefined}>{t("AI 代充与卡网")}</Link>}
+      {connections&&<Link href="/services?group=connections" prefetch={false} aria-current={group === "connections" ? "page" : undefined}>{t("网络服务")}</Link>}
+      <Link href="/services?group=all" aria-current={requestedGroup === "all" ? "page" : undefined}>{t("全部服务")}</Link>
+    </nav>}
     <form key={JSON.stringify([q,category,group,status,operator,reachability,lifecycle,sort])} className="catalog-filters" action={base}>
       {(requestedGroup||!q)&&!fixed && <input type="hidden" name="group" value={requestedGroup||""}/>}
       <label>{t("名称或关键词")}<input name="q" type="search" maxLength={160} defaultValue={q} placeholder={t("例如 OpenRouter、模型聚合")} /></label>
@@ -90,7 +112,7 @@ export async function CatalogPage({ input, fixed }: { input: Params; fixed?: Cat
       </details>
     </form>
     {!!selected.length && <p className="filter-chips">{t("已选：")}{selected.map((item)=><span key={item}>{item}</span>)} <Link href={base}>{t("清除筛选")}</Link></p>}
-    <p className="catalog-count">{t("{count} 个匹配档案", { count: total })} <Link href="/policy#evidence">{t("收录说明")}</Link> · <Link href="/contact?submit=merchant">{t("提交商家")}</Link></p>
+    <p className="catalog-count"><span>{t("{count} 个匹配档案", { count: total })}</span><span><Link href="/policy#evidence">{t("收录说明")}</Link> · <Link href="/contact?submit=merchant">{t("提交商家")}</Link></span></p>
     {rows.length ? <SiteTable sites={rows} priceMatches={priceMatches} startingPrices={startingPrices} query={q}/> : <div className="plain-empty boxed-empty"><h2>{t("没有匹配的档案")}</h2><p>{t("试试简短名称、官网域名或放宽筛选。")}</p><Link className="text-link" href={base}>{t("清除筛选")}</Link></div>}
     {pages > 1 && <nav className="pagination" aria-label={t("目录分页")}>
       {current > 1 && <Link href={pageHref(current-1)}>{t("上一页")}</Link>}<span>{t("第 {page} 页", { page: `${current} / ${pages}` })}</span>{current < pages && <Link href={pageHref(current+1)}>{t("下一页")}</Link>}

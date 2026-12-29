@@ -11,7 +11,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const origin = siteUrl();
   const visibility = universalVisibility();
   return [
-    ...["/", "/tools", "/about", "/services", "/rankings", "/community", "/messages", "/observations", "/updates", "/policy", "/contact", ...tools.map((tool) => tool.href)]
+    ...["/", "/tools", "/about", "/services", "/rankings", "/docs/quotes-api", "/community", "/messages", "/observations", "/updates", "/policy", "/contact", ...tools.map((tool) => tool.href)]
       .map((path) => ({ url: new URL(path, origin).href })),
     ...listPublicCategories(undefined,visibility).map((item)=>({url:new URL(categoryHref(item.slug),origin).href})),
     ...listSites({showAll:true,visibility}).rows.map((site)=>({url:new URL(siteHref(site.slug),origin).href,lastModified:new Date(site.updated_at)})),

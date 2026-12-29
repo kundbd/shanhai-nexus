@@ -30,10 +30,26 @@ export default async function MessagesPage() {
         {announcementText["network-proxy-region"].map(paragraph => <p key={paragraph}>{t(paragraph)}</p>)}
       </>
     ),
+    "flagship-ui-upgrade-20261206": (
+      <>
+        {announcementText["flagship-ui-upgrade-20261206"].map(paragraph => <p key={paragraph}>{t(paragraph)}</p>)}
+      </>
+    ),
   };
   return (
     <div className="frame page messages-page">
-      <div className="page-heading"><h1>{t("消息")}</h1></div>
+      <div className="subpage-hero">
+        <div className="subpage-hero-copy">
+          <p className="arch-eyebrow">
+            <span className="live-dot" aria-hidden="true" />
+            <span>{t("站点公告")}</span>
+            <span className="arch-eyebrow-sep" aria-hidden="true">/</span>
+            <span className="arch-eyebrow-mono">ANNOUNCEMENTS</span>
+          </p>
+          <h1>{t("消息")}</h1>
+          <p>{t("山海知序站点公告与重要说明。")}</p>
+        </div>
+      </div>
       <div className="announcement-list">
         {siteAnnouncements.map((announcement, index) => (
           <AnnouncementCard key={announcement.id} announcement={announcement} number={index + 1}>

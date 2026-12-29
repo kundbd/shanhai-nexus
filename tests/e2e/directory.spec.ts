@@ -548,8 +548,11 @@ test("retired network directory, ads and shop links are gone from public routes"
   await expect(page.locator("#home-categories a")).toHaveCount(4);
   await expect(page.locator("#home-prices").getByRole("navigation",{name:"报价分类"}).getByRole("link")).toHaveCount(4);
   await expect(page.locator(".home-ad-track .home-ad-heading strong")).toHaveText([
-    "Roogoo 乐享卡","Gate AI Card","MusePay Global Nova Card",
+    "Roogoo 乐享卡","Gate AI Card","MusePay Global Nova Card","轴线工作室",
   ]);
+  const studio=page.locator(".home-ad").filter({hasText:"轴线工作室"});
+  await expect(studio).toHaveAttribute("href","https://axisstudio.shanhainexus.com/#products");
+  await expect(studio.locator("img")).toHaveAttribute("src","/ad-icons/axis-studio.png");
   await page.goto("/rankings");
   await expect(page.getByRole("navigation",{name:"排行榜分类"}).getByRole("link")).toHaveCount(4);
   await page.goto("/search?q=Proton%20VPN&type=service");
