@@ -59,7 +59,8 @@ async function readMerchantHome(db:DatabaseSync,website:string,{visit,stop}:Enri
 
 async function inspectMerchantPages(target:MerchantTarget,pipeline:Pipeline,{home,read,storefront}:Awaited<ReturnType<typeof readMerchantHome>>) {
   const retail=pipeline==="ai-retail";
-  const catalog=retail?await readDujiaoStorefront(home,read).catch(()=>undefined):undefined;
+  // A platform's root catalog does not identify the seller at /shop/<handle>.
+  const catalog=retail&&!storefront?await readDujiaoStorefront(home,read).catch(()=>undefined):undefined;
   const pages:LeadPage[]=[home];
   const assessment=assessAutomatedAdmission(pipeline,home);
   if (!catalog&&assessment.detail&&assessment.detail!==home.url) {

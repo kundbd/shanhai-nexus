@@ -4,6 +4,7 @@ import { all,one,transaction } from "./db";
 import { approvalIssue,candidate,createImport,parseImport,type Format } from "./imports";
 import type { ImportItem } from "./types";
 import { choice,now,textValue,today,websiteUrl } from "./validation";
+import { isStorefrontPlatform,storefrontHosts,storefrontIdentity } from "./storefront-identity";
 
 import { pipelineForCategory,pipelines,type Pipeline } from "./taxonomy";
 type Access="licensed"|"official"|"submission"|"restricted";
@@ -56,17 +57,19 @@ export function recordCoverage(db:DatabaseSync,input:Intake,raw:string,format:Fo
 }
 export function coverageRuns(db:DatabaseSync,pipeline?:Pipeline,limit=500) {
   const runs=all<CoverageRun>(db,`SELECT r.*,
-      count(DISTINCT CASE WHEN i.state IN ('ready','approved','published') THEN i.domain END) unique_hosts,
+      count(DISTINCT CASE WHEN i.state IN ('ready','approved','published') AND coalesce(review.state,'')<>'archived' THEN
+        CASE WHEN i.domain IN (SELECT value FROM json_each(?)) THEN json_extract(i.payload,'$.url') ELSE i.domain END END) unique_hosts,
       count(CASE WHEN i.state='duplicate' THEN 1 END) duplicates,
       coalesce((SELECT json_extract(l.after_json,'$.skipped')+json_extract(l.after_json,'$.refreshed')
         FROM audit_log l WHERE l.entity='import_batches' AND l.entity_id=CAST(r.batch_id AS TEXT) AND l.action='preview' ORDER BY l.id DESC LIMIT 1),0) replays,
-      count(CASE WHEN i.state='ready' THEN 1 END) pending,
+      count(CASE WHEN i.state='ready' AND coalesce(review.state,'')<>'archived' AND i.message NOT LIKE '暂缓审核：%' THEN 1 END) pending,
       0 eligible,
-      count(CASE WHEN i.state='approved' THEN 1 END) approved,
+      count(CASE WHEN i.state='approved' AND coalesce(review.state,'')<>'archived' AND
+        (i.domain NOT IN (SELECT value FROM json_each(?)) OR json_type(i.payload,'$.storefront_offer')='object') THEN 1 END) approved,
       count(CASE WHEN i.state='published' THEN 1 END) published,
       count(CASE WHEN i.state='failed' THEN 1 END) failed
-    FROM coverage_runs r LEFT JOIN import_items i ON i.batch_id=r.batch_id
-    WHERE (? IS NULL OR r.pipeline=?) GROUP BY r.id ORDER BY r.id DESC LIMIT ?`,pipeline??null,pipeline??null,limit);
+    FROM coverage_runs r LEFT JOIN import_items i ON i.batch_id=r.batch_id LEFT JOIN import_item_reviews review ON review.item_id=i.id
+    WHERE (? IS NULL OR r.pipeline=?) GROUP BY r.id ORDER BY r.id DESC LIMIT ?`,JSON.stringify(storefrontHosts),JSON.stringify(storefrontHosts),pipeline??null,pipeline??null,limit);
   const byBatch=new Map(runs.filter(run=>run.batch_id!==null).map(run=>[run.batch_id,run]));
   if (!byBatch.size) return runs;
   for (const row of all<ImportItem>(db,`SELECT i.* FROM import_items i
@@ -79,6 +82,10 @@ export function coverageRuns(db:DatabaseSync,pipeline?:Pipeline,limit=500) {
 }
 
 export function intakeSubmission(db:DatabaseSync,id:number,publicSource:string,actor:string) {
+  return transaction(db,()=>intakeAuthorizedSubmission(db,id,publicSource,actor));
+}
+
+function intakeAuthorizedSubmission(db:DatabaseSync,id:number,publicSource:string,actor:string) {
   const row=one<{merchant_name:string|null;merchant_category:string|null;url:string|null;publication_consent:number;intake_run:number|null}>(db,
     "SELECT * FROM submissions WHERE id=? AND kind='site'",id);
   if (!row?.publication_consent||!row.merchant_name||!row.merchant_category||!row.url) throw new Error("没有可核验的商家授权投稿。");
@@ -87,11 +94,17 @@ export function intakeSubmission(db:DatabaseSync,id:number,publicSource:string,a
     return {id:existing.id,batch_id:existing.batch_id};
   }
   const pipeline=pipelineForCategory(row.merchant_category);
-  const link=websiteUrl(publicSource).url;
-  if (websiteUrl(link).registrable!==websiteUrl(row.url).registrable||!pipeline) throw new Error("请提交同主体公开官网证据。");
+  const site=websiteUrl(row.url);
+  const shop=storefrontIdentity(site.url);
+  const source=websiteUrl(publicSource);
+  const proof=storefrontIdentity(source.url);
+  if (isStorefrontPlatform(site.domain)&&!shop) throw new Error("投稿须使用独立店铺链接，不能只填平台首页。");
+  if (shop&&proof?.key!==shop.key) throw new Error("请提交同一家独立店铺的公开链接。");
+  if ((!shop&&(source.registrable!==site.registrable||proof))||!pipeline) throw new Error("请提交同主体公开官网证据。");
+  const link=proof?.url??source.url;
   const result=recordCoverage(db,{pipeline,access:"submission",source_name:`授权商家投稿 #${id}`,source_url:link,evidence_url:link,
     reason:"编辑已查验商家授权与公开官网。"},
-  JSON.stringify([{name:row.merchant_name,url:row.url,category:row.merchant_category,source_url:link,source_title:"商家公开官网"}]),"json",actor);
+  JSON.stringify([{name:row.merchant_name,url:row.url,category:row.merchant_category,source_url:link,source_title:"商家公开官网"}]),"json",actor,true);
   db.prepare("UPDATE submissions SET intake_run=?,moderation='accepted' WHERE id=?").run(result.id,id);
   return result;
 }

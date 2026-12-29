@@ -1,7 +1,8 @@
 import { type NextRequest } from "next/server";
 import { adminActor,mutationOrigin,sessionCookie } from "@/lib/directory/auth";
 import { formFields,returnTo,safeError } from "@/lib/directory/admin-request";
-import { directory } from "@/lib/directory/db";
+import { directory,one } from "@/lib/directory/db";
+import { importPath } from "@/lib/directory/import-queue";
 import { approveItems,assistDraft,createImport,holdCandidate,publishBatch,reviseItem } from "@/lib/directory/imports";
 import { mergeSites } from "@/lib/directory/site-merge";
 import { intakeSubmission,recordCoverage } from "@/lib/directory/coverage";
@@ -105,14 +106,14 @@ export async function POST(request: NextRequest) {
       mergeSites(db,recordId(form.from),into,actor);
       return returnTo(request,`${path}?id=${into}`,"档案已合并，旧详情链接保留跳转。",true);
     }
-    if (["import","approve","approve-selected","retry","publish","ai","hold"].includes(form.action)) {
+    if (["import","approve","approve-selected","retry","publish","publish-one","ai","hold"].includes(form.action)) {
       path = "/admin/imports";
       if (form.action === "import") {
         const id = createImport(db,form.payload ?? "",choice(form.format,["csv","json","urls"],"导入格式"),actor);
         return returnTo(request,`${path}?batch=${id}`,"已生成导入预览。",true);
       }
       const batch = recordId(form.batch);
-      path += `?batch=${batch}`;
+      path=importPath(form.queue==="1"?0:batch,form.return_state??"",Number(form.return_page),form.return_q??"");
       if (form.action === "approve-selected") {
         const selected=Object.keys(form).filter(key=>/^select_\d+$/.test(key)).map(key=>recordId(key.slice(7)));
         if (!selected.length) throw new Error("请选择需要批准的档案。");
@@ -120,12 +121,38 @@ export async function POST(request: NextRequest) {
         const remaining=result.flags.length?`，${result.flags.length} 条需补资料。 ${result.flags[0]}`:"。";
         return returnTo(request,path,`已批准 ${result.count} 条${remaining}`,result.count>0);
       }
-      if (form.action === "publish") return returnTo(request,path,`发布完成，共 ${publishBatch(db,batch,actor)} 条。`,true);
+      if (form.action === "publish"||form.action==="publish-one") {
+        const selected=form.action==="publish-one"?[recordId(form.row)]:undefined;
+        const before=one<{n:number}>(db,`SELECT count(*) n FROM import_items i WHERE i.batch_id=? AND i.state='approved'
+          AND (? IS NULL OR i.id=?) AND NOT EXISTS (SELECT 1 FROM import_item_reviews r WHERE r.item_id=i.id AND r.state='archived')`,
+          batch,selected?.[0]??null,selected?.[0]??null)!.n;
+        if (!before) throw new Error("没有可发布的已批准档案，请刷新后检查。");
+        const count=publishBatch(db,batch,actor,selected);
+        if (count<before) {
+          const problem=one<{id:number;message:string}>(db,`SELECT id,message FROM import_items WHERE batch_id=?
+            AND (? IS NULL OR id=?) AND state IN ('approved','failed','duplicate') AND message<>'' ORDER BY state='approved' DESC,id DESC LIMIT 1`,
+            batch,selected?.[0]??null,selected?.[0]??null);
+          return returnTo(request,path,`已发布 ${count} 条，另有 ${before-count} 条未发布。${problem?` #${problem.id} ${problem.message}`:""}`);
+        }
+        return returnTo(request,path,`发布完成，共 ${count} 条。`,true);
+      }
       const id = recordId(form.row);
-      if (form.action === "hold") holdCandidate(db,id,form.reason??"",actor);
-      else if (form.action === "ai") await assistDraft(db,id,actor);
-      else reviseItem(db,id,form.payload ?? "",actor,form.action === "approve");
-      return returnTo(request,path,"已更新导入项。",true);
+      if (!one(db,"SELECT 1 FROM import_items WHERE id=? AND batch_id=?",id,batch)) throw new Error("条目不属于该批次。");
+      if (form.action === "hold") {
+        holdCandidate(db,id,form.reason??"",actor);
+        return returnTo(request,path,`已暂缓 #${id}，可在「已暂缓」中继续审核。`,true);
+      }
+      if (form.action === "ai") {
+        await assistDraft(db,id,actor);
+        return returnTo(request,path,`已为 #${id} 生成摘要草稿，需人工核对。`,true);
+      }
+      reviseItem(db,id,form.payload??"",actor,form.action==="approve",false,{
+        plan:form.shop_plan,price:form.shop_price,period:form.shop_period,confirmed:form.shop_confirm==="1",
+      });
+      const saved=one<{state:string;message:string}>(db,"SELECT state,message FROM import_items WHERE id=?",id)!;
+      if (saved.state==="duplicate") return returnTo(request,path,`#${id} 重复，未批准。${saved.message}`);
+      return returnTo(request,path,saved.state==="approved"?
+        `已批准 #${id}，尚未发布。请在「已批准」中发布。`:`已保存 #${id}，等待审核。`,true);
     }
     const entity = choice(form.entity,entities,"管理类型");
     const action=choice(form.action,["save","delete"],"操作");

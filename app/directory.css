@@ -571,6 +571,41 @@ body:has(> #main .admin-shell) > :is(.site-header,.site-footer){display:none}
 .admin-import-row{display:grid;gap:4px;padding:9px 0;border-bottom:1px solid var(--line)}
 .admin-import-row details{border-bottom:0}
 .import-pick{font-size:13px;color:var(--muted);width:max-content;cursor:pointer}
+.admin-import .import-heading,.import-search,.import-row-meta{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.admin-import .import-heading{justify-content:space-between;margin:18px 0 10px}
+.admin-import .import-heading h2{font-size:18px;margin:0}
+.import-search{flex:1 1 320px;max-width:440px}
+.import-search input{flex:1;min-width:120px;font-size:14px;min-height:41px;padding:6px 10px;border:1px solid var(--line-strong);border-radius:5px;background:var(--surface);color:var(--ink)}
+.admin-import .import-filters,.admin-import .import-pages{flex-wrap:wrap;margin:10px 0;gap:6px}
+.admin-import .import-filters a{font-size:13px;white-space:nowrap}
+.admin-import .import-filters a[aria-current]{color:var(--accent);background:var(--highlight);border-color:currentColor}
+.import-back,.import-row-meta a,.import-shop-link,.import-row-body a,.import-search a,.admin-overview .import-deferred-link a{font-size:13px;color:var(--accent);font-weight:600}
+.admin-overview .import-deferred-link a{display:inline-block;padding:8px 0;border:0;background:transparent}
+.admin-import .import-hint{padding:9px 12px;background:var(--soft);border-radius:6px;font-size:13px;line-height:1.6;color:var(--body)}
+.admin-import p.form-error{font-size:14px;color:var(--danger)}
+.admin-import p.form-notice{font-size:14px;color:var(--accent);background:var(--highlight);border-radius:6px;padding:9px 12px}
+.admin-import .admin-import-row{display:block;padding:10px 0;min-width:0;overflow-wrap:anywhere}
+.admin-import .admin-import-row>details{border:1px solid var(--line);background:var(--surface);border-radius:7px;padding:0}
+.admin-import-row>details>summary{padding:12px;font-size:14px;line-height:1.65}
+.admin-import-row>details>summary::-webkit-details-marker{color:var(--muted)}
+.admin-import-row>details>summary small{display:block;margin:4px 0 0 16px;color:var(--muted);font-size:13px}
+.admin-import-row .admin-state{margin-left:8px;font-size:12px;display:inline-block}
+.admin-import-row .admin-state:is([data-state="ready"],[data-state="approved"]){background:var(--highlight);color:var(--accent)}
+.admin-import-row .admin-state[data-state="failed"]{background:var(--danger-bg);color:var(--danger)}
+.import-row-meta:not(:empty){margin:0 0 6px 2px;gap:16px}
+.import-row-body{display:grid;grid-template-columns:minmax(0,1fr);padding:12px;gap:8px;border-top:1px solid var(--line)}
+.import-row-body .admin-form{padding:0;border:0}
+.import-row-body .admin-form .admin-confirm{display:flex;align-items:flex-start;line-height:1.6}
+.import-row-body textarea{width:100%;font-family:ui-monospace,monospace;font-size:13px}
+.import-row-body .admin-form label,.import-row-body .admin-form details{min-width:0}
+.admin-import .import-pages{justify-content:center;align-items:center;font-size:13px}
+@media(max-width:600px){
+  .import-search{max-width:none}
+  .import-search input{font-size:16px}
+  .import-row-body{padding:10px}
+  .admin-import-row>details>summary{padding:10px}
+  .admin-import .import-filters a{padding:6px 9px}
+}
 .admin-audit pre,.admin-form pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--soft);padding:5px;font-size:11px}
 @media(max-width:880px){
   .admin-workspace{grid-template-columns:minmax(0,1fr);gap:14px;padding-top:12px}

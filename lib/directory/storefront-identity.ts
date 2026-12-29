@@ -8,6 +8,8 @@ const platformHosts: Record<string, string> = {
   "catfk.com": "catfk.com",
 };
 
+export const storefrontHosts=Object.keys(platformHosts);
+
 export function storefrontIdentity(value: string) {
   const entry = websiteUrl(value);
   const platform = platformHosts[entry.domain];

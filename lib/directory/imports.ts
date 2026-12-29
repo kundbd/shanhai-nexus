@@ -5,7 +5,9 @@ import type { ImportItem } from "./types";
 import { choice,dateValue, now, recordId, slugValue, textValue, today, websiteUrl } from "./validation";
 import { audit, merchantDetails,persist, type Fields } from "./write";
 import { suggestCategory,operators,lifecycleLabels,isRetiredCategory,pipelineForCategory } from "./taxonomy";
-import { storefrontIdentity } from "./storefront-identity";
+import { isStorefrontPlatform,storefrontIdentity } from "./storefront-identity";
+import { checkShopPrice,pendingShops,registeredShop,shopObservation,storedShop,type CheckedOffer,type PriceCheck } from "./import-storefront";
+import { writeStorefrontObservation } from "./storefront-import";
 
 export const importLimits = { bytes: 8_000_000, rows: 5000 };
 export type Format = "csv" | "json" | "urls";
@@ -86,6 +88,8 @@ export function candidate(raw: unknown): { data: Candidate; domain: string; regi
   const input = raw as Fields;
   if (input.coverage_error) throw new Error(textValue(input.coverage_error,150,"导入错误"));
   const site = websiteUrl(textValue(input.url ?? input.website,1500,"网址"));
+  const shop=storefrontIdentity(site.url);
+  if (!shop&&isStorefrontPlatform(site.domain)) throw new Error("请提供独立店铺链接（/shop/店铺编号），不能使用平台首页或商品页。");
   const basis=choice(input.basis??"standard",["standard","basic","official"],"档案依据");
   const source = websiteUrl(textValue(input.source_url ?? site.url,1500,"来源网址"));
   const html = textValue(input.html,125_000,"公开网页 HTML",false);
@@ -101,7 +105,7 @@ export function candidate(raw: unknown): { data: Candidate; domain: string; regi
   const language=textValue(input.website_language,30,"网站语言",false);
   if (language && !/^[a-z]{2,3}(?:-[a-z0-9]{2,8}){0,3}$/i.test(language)) throw new Error("网站语言代码无效。");
   const data:Candidate = {
-    url:basis==="basic"?new URL(site.url).origin+"/":site.url,name,summary,category,source_url:source.url,
+    url:shop?.url??(basis==="basic"?new URL(site.url).origin+"/":site.url),name,summary,category,source_url:source.url,
     source_title:textValue(input.source_title,150,"来源标题",false) || metadata.title || "公开来源入口",
     excerpt:textValue(input.excerpt,2600,"存档摘录",false) || metadata.description,
     snapshot_at:input.snapshot_at ? dateValue(input.snapshot_at,"访问日期") : today(),
@@ -127,23 +131,50 @@ export function candidate(raw: unknown): { data: Candidate; domain: string; regi
 }
 
 const duplicate = (db: DatabaseSync, domain: string) => one(db,"SELECT site_id FROM site_domains WHERE domain=?",domain);
+const activeImport="NOT EXISTS (SELECT 1 FROM import_item_reviews review WHERE review.item_id=import_items.id AND review.state='archived')";
+type OtherItem={id:number;batch_id:number;state:ImportItem["state"]};
+type Match={site_id:number}|OtherItem;
+function matchingRecord(db:DatabaseSync,id:number,data:Candidate):Match|undefined {
+  const shop=storefrontIdentity(data.url);
+  if (shop) return registeredShop(db,shop)??pendingShops(db,id).get(shop.key);
+  const {domain,registrable}=websiteUrl(data.url);
+  const family=data.basis!=="standard"?registrable:null;
+  return one<{site_id:number}>(db,`SELECT site_id FROM site_domains WHERE domain=? OR registrable=? ORDER BY domain=? DESC LIMIT 1`,domain,family,domain)
+    ??one<OtherItem>(db,`SELECT id,batch_id,state FROM import_items WHERE id<>? AND (domain=? OR registrable=?)
+      AND state IN ('ready','approved','published') AND ${activeImport} ORDER BY domain=? DESC,id LIMIT 1`,id,domain,family,domain);
+}
+
+export function duplicateTarget(db:DatabaseSync,row:ImportItem) {
+  if (row.state!=="duplicate") return;
+  if (row.site_id) return {site_id:row.site_id};
+  try { return matchingRecord(db,row.id,candidate(JSON.parse(row.payload)).data); }
+  catch { return; }
+}
+
+function duplicateMessage(match:Match,hosted:boolean) {
+  const subject=hosted?"该店铺":"该域名或所属注册域";
+  return "site_id" in match ? `${subject}已收录，档案 #${match.site_id}。` :
+    `${subject}已在批次 #${match.batch_id} 的条目 #${match.id} 中。`;
+}
+
 export function createImport(db: DatabaseSync, raw: string, format: Format, actor: string, withinTransaction=false) {
   const input = parseImport(raw,format);
   function write() {
     const batch = Number(db.prepare("INSERT INTO import_batches(format,created_at) VALUES (?,?)").run(format,now()).lastInsertRowid);
-    const domains = new Set<string>();
+    let shops:ReturnType<typeof pendingShops>|undefined;
     const insert = db.prepare("INSERT INTO import_items(batch_id,payload,domain,state,message,registrable,normalized_name,discovery_key) VALUES (?,?,?,?,?,?,?,?)");
     const addSource = db.prepare("INSERT OR IGNORE INTO candidate_sources(item_id,source_url,source_name,license_url,acquired_at) VALUES (?,?,?,?,?)");
     const prior = db.prepare("SELECT id,payload,state FROM import_items WHERE discovery_key=?");
-    const pending = db.prepare("SELECT id FROM import_items WHERE domain=? AND state IN ('ready','approved') ORDER BY id LIMIT 1");
+    const pending = db.prepare(`SELECT id,batch_id,state FROM import_items WHERE domain=? AND state IN ('ready','approved') AND ${activeImport} ORDER BY id LIMIT 1`);
     const registered = db.prepare("SELECT site_id FROM site_domains WHERE domain=?");
     const primaryFamily = db.prepare("SELECT site_id FROM site_domains WHERE registrable=? LIMIT 1");
-    const pendingFamily = db.prepare("SELECT id FROM import_items WHERE registrable=? AND state IN ('ready','approved','published') ORDER BY id LIMIT 1");
+    const pendingFamily = db.prepare(`SELECT id,batch_id,state FROM import_items WHERE registrable=? AND state IN ('ready','approved','published') AND ${activeImport} ORDER BY id LIMIT 1`);
     let inserted=0, skipped=0, linked=0, refreshed=0;
     for (const row of input) {
       try {
         const { data, domain,registrable,name } = candidate(row);
-        const discoveryKey = data.discovery_name ? JSON.stringify([data.discovery_name,domain]) : null;
+        const shop=storefrontIdentity(data.url);
+        const discoveryKey = data.discovery_name ? JSON.stringify([data.discovery_name,shop?.key??domain]) : null;
         const previous = discoveryKey ? prior.get(discoveryKey) as {id:number;payload:string;state:string}|undefined : undefined;
         if (previous) {
           addSource.run(previous.id,data.source_url,data.discovery_name,data.license_url,data.snapshot_at);
@@ -156,12 +187,13 @@ export function createImport(db: DatabaseSync, raw: string, format: Format, acto
           } else skipped++;
           continue;
         }
-        const exactPending=pending.get(domain) as {id:number}|undefined;
-        const pendingMatch = (exactPending ?? (data.basis!=="standard"?pendingFamily.get(registrable):undefined)) as {id:number}|undefined;
-        const publishedMatch = (registered.get(domain) ?? (data.basis!=="standard"?primaryFamily.get(registrable):undefined)) as {site_id:number}|undefined;
-        const repeat = domains.has(domain) || !!publishedMatch || !!pendingMatch;
-        domains.add(domain);
-        const item = Number(insert.run(batch,JSON.stringify(data),domain,repeat?"duplicate":"ready",repeat?"主机或所属注册域已经登记或进入审核，同主体证据待人工确认。":"",registrable,name,discoveryKey).lastInsertRowid);
+        const exactPending=shop?(shops??=pendingShops(db)).get(shop.key):pending.get(domain) as OtherItem|undefined;
+        const pendingMatch = exactPending ?? (!shop&&data.basis!=="standard"?pendingFamily.get(registrable) as OtherItem|undefined:undefined);
+        const publishedMatch = shop?registeredShop(db,shop):(registered.get(domain) ?? (data.basis!=="standard"?primaryFamily.get(registrable):undefined)) as {site_id:number}|undefined;
+        const repeat = publishedMatch??pendingMatch;
+        const payload=JSON.stringify(data);
+        const item = Number(insert.run(batch,payload,domain,repeat?"duplicate":"ready",repeat?duplicateMessage(repeat,!!shop):"",registrable,name,discoveryKey).lastInsertRowid);
+        if (shop&&!repeat) shops!.set(shop.key,{id:item,batch_id:batch,state:"ready",payload});
         inserted++;
         if (data.discovery_name) {
           addSource.run(item,data.source_url,data.discovery_name,data.license_url,data.snapshot_at);
@@ -192,39 +224,51 @@ export function getBatch(batch: number, db: DatabaseSync) {
   return all<ImportItem>(db,"SELECT * FROM import_items WHERE batch_id=? ORDER BY id",batch);
 }
 
-export function previewPage(db:DatabaseSync,batch:number,state:string,page:number) {
-  const size=40;
-  type DisplayState=ImportItem["state"]|"archived";
-  const displayState="CASE WHEN r.state='archived' THEN 'archived' ELSE i.state END";
-  const from="FROM import_items i LEFT JOIN import_item_reviews r ON r.item_id=i.id WHERE i.batch_id=?";
-  return {
-    counts:all<{state:DisplayState;n:number}>(db,`SELECT ${displayState} state,count(*) n ${from} GROUP BY ${displayState}`,batch),
-    rows:all<ImportItem&{display_state:DisplayState;review_note:string|null}>(db,
-      `SELECT i.*, ${displayState} display_state,r.note review_note ${from}
-        AND (?='' OR (${displayState})=?) ORDER BY i.id LIMIT ? OFFSET ?`,batch,state,state,size,(page-1)*size),
-    size,
-  };
-}
+export { previewPage } from "./import-queue";
 
 export function conflicts(db:DatabaseSync,row:ImportItem) {
-  const name=(JSON.parse(row.payload) as Candidate|null)?.name??null;
+  if (!row.domain||isStorefrontPlatform(row.domain)) return [];
+  const label=(JSON.parse(row.payload) as Candidate|null)?.name;
+  const name=typeof label==="string"?label:null;
   return all<{domain:string;name:string;site_id:number|null}>(db,`SELECT domain,s.name,site_id FROM site_domains d JOIN sites s ON s.id=d.site_id
     WHERE d.domain<>? AND (d.registrable=? OR (d.kind='primary' AND coalesce(?,'')<>''
       AND (lower(s.name)=lower(?) OR EXISTS(SELECT 1 FROM json_each(s.aliases) WHERE lower(value)=lower(?)))))
     UNION SELECT i.domain,json_extract(i.payload,'$.name'),NULL FROM import_items i
     WHERE i.id<>? AND i.domain<>? AND i.state IN ('ready','approved')
+    AND NOT EXISTS(SELECT 1 FROM import_item_reviews r WHERE r.item_id=i.id AND r.state='archived')
     AND (i.registrable=? OR (length(?)>=3 AND i.normalized_name=?)) LIMIT 8`,
     row.domain,row.registrable,name,name,name,row.id,row.domain,row.registrable,row.normalized_name,row.normalized_name);
 }
 
-function cannotApprove(db:DatabaseSync,data:Candidate,row:ImportItem) {
+function cannotApprove(db:DatabaseSync,data:Candidate,row:ImportItem,offer?:CheckedOffer) {
   if (one(db,"SELECT 1 FROM import_item_reviews WHERE item_id=? AND state='archived'",row.id)) return "此导入条目已归档。";
   if (isRetiredCategory(data.category)) return "此服务分类已下架。";
-  if (storefrontIdentity(data.url)) return "平台店铺按独立链接收录，请使用带公开人民币标价的店铺批次。";
   if (!one(db,"SELECT 1 FROM categories WHERE slug=? AND parent_slug IS NOT NULL",data.category)) return "人工审核时须选择有效子分类。";
   if (data.lifecycle==="closed") return "新候选不能直接标记停运，须先为档案登记经过核实的停运来源。";
   if ((data.category==="ai-subscriptions" && data.operator_kind==="third_party") ||
       (["ai-topup","ai-card","ai-relay"].includes(data.category) && data.operator_kind==="official")) return "分类与运营性质冲突。";
+  const shop=storefrontIdentity(data.url);
+  if (shop) {
+    if (data.name===shop.host) return "请在「编辑完整资料」中填写店铺的公开名称。";
+    if (registeredShop(db,shop)) return "该店铺已收录。";
+    if (data.basis!=="standard") {
+      const source=one<{access:string;evidence_url:string;pipeline:string}>(db,"SELECT access,evidence_url,pipeline FROM coverage_runs WHERE batch_id=? AND fingerprint=?",row.batch_id,data.approval_key);
+      if (!source||source.evidence_url!==data.publication_evidence||source.pipeline!==pipelineForCategory(data.category)||
+          (source.access==="licensed"?source.evidence_url!==data.license_url:
+          !["official","submission"].includes(source.access)||storefrontIdentity(source.evidence_url)?.key!==shop.key)) return "须匹配该店铺的授权来源或公开官网证据。";
+      if (source.access==="submission") {
+        const submission=one<{url:string;publication_consent:number;moderation:string}>(db,`SELECT s.url,s.publication_consent,s.moderation
+          FROM submissions s JOIN coverage_runs c ON s.intake_run=c.id WHERE c.batch_id=?`,row.batch_id);
+        if (submission&&(!submission.publication_consent||submission.moderation!=="accepted"||
+          !submission.url||storefrontIdentity(submission.url)?.key!==shop.key)) return "授权投稿已变更，请重新核对店铺和发布许可。";
+      }
+    }
+    try { shopObservation(data,offer); }
+    catch (error) { return error instanceof Error?error.message:"请核对店铺标价。"; }
+    return "";
+  }
+  if (data.basis!=="standard"&&storefrontIdentity(data.publication_evidence||data.source_url)) return "独立店铺的授权不能用于其他网址。";
+  if ([data.domain_aliases,data.historical_domains].some(list=>list.split(",").some(isStorefrontPlatform))) return "平台域名不能作为独立商家的别名或历史域名。";
   if (data.basis==="basic" || data.basis==="official") {
     if (data.basis==="basic" && one(db,`SELECT 1 FROM import_item_reviews WHERE item_id=?
       AND state='checking' AND model_decision='approve' AND approval_digest=?`,row.id,createHash("sha256").update(row.payload).digest("hex"))) {
@@ -271,7 +315,7 @@ export function approvalIssue(db:DatabaseSync,row:ImportItem) {
   try {
     if (row.message.startsWith("暂缓审核：")) return row.message;
     const {data,domain}=candidate(JSON.parse(row.payload));
-    return cannotApprove(db,data,row) || (duplicate(db,domain)?"域名已存在":"");
+    return cannotApprove(db,data,row) || (!storefrontIdentity(data.url)&&duplicate(db,domain)?"域名已存在":"");
   } catch (error) {
     return error instanceof Error? error.message:"候选无法验证。";
   }
@@ -281,16 +325,19 @@ export function holdCandidate(db:DatabaseSync,id:number,reason:string,actor:stri
   transaction(db,()=>{
     const row=one<ImportItem>(db,"SELECT * FROM import_items WHERE id=? AND state IN ('ready','approved')",id);
     if (!row) throw new Error("请选择待审核或已批准的条目。");
-    const message=`暂缓审核：${textValue(reason,250,"暂缓原因")}`;
+    const message=`暂缓审核：${textValue(reason,250,"暂缓原因",false)||"等待补充资料。"}`;
     db.prepare("UPDATE import_items SET state='ready',message=? WHERE id=?").run(message,id);
+    db.prepare(`UPDATE import_item_reviews SET state='superseded',note='编辑已暂缓审核。',token=NULL,approval_digest=NULL,updated_at=?
+      WHERE item_id=? AND state IN ('queued','retry')`).run(now(),id);
     audit(db,actor,"hold","import_items",id,{state:row.state,message:row.message},{state:"ready",message});
   });
 }
 
-export function reviseItem(db: DatabaseSync, id: number, raw: string, actor: string, approved: boolean, withinTransaction=false) {
+export function reviseItem(db: DatabaseSync, id: number, raw: string, actor: string, approved: boolean, withinTransaction=false,price?:PriceCheck) {
   const write=() => {
     const row = one<ImportItem>(db,"SELECT * FROM import_items WHERE id=?",id);
     if (!row || row.state === "published") throw new Error("导入项不存在或已发布。");
+    if (one(db,"SELECT 1 FROM import_item_reviews WHERE item_id=? AND state='archived'",id)) throw new Error("此导入条目已归档。");
     const input=JSON.parse(raw) as Fields | string;
     const scope=one<{fingerprint:string;evidence_url:string;access:string;pipeline:string}>(db,
       "SELECT fingerprint,evidence_url,access,pipeline FROM coverage_runs WHERE batch_id=?",row.batch_id);
@@ -298,11 +345,12 @@ export function reviseItem(db: DatabaseSync, id: number, raw: string, actor: str
       {...input,approval_key:scope.fingerprint,publication_evidence:scope.evidence_url,basis:scope.access==="official"&&input.basis!=="basic"?"official":"basic",
         license_url:scope.access==="licensed"?scope.evidence_url:null}:input);
     if (scope&&data.category&&scope.pipeline!==pipelineForCategory(data.category)) throw new Error("更正后的分类仍不属于该批次管线。");
-    const already = duplicate(db,domain) || one(db,"SELECT 1 FROM import_items WHERE id<>? AND domain=? AND state IN ('ready','approved','published')",id,domain) ||
-      (data.basis!=="standard" && (one(db,"SELECT 1 FROM site_domains WHERE registrable=?",registrable)||
-        one(db,"SELECT 1 FROM import_items WHERE id<>? AND registrable=? AND state IN ('ready','approved','published')",id,registrable)));
+    const shop=storefrontIdentity(data.url);
+    if (scope?.access==="submission"&&storefrontIdentity(scope.evidence_url)?.key!==shop?.key) throw new Error("更正后的链接与授权投稿的店铺不一致。");
+    const already=matchingRecord(db,id,data);
+    const offer=approved&&shop&&!already?checkShopPrice(shop,price):undefined;
     if (approved && !already) {
-      const reason=cannotApprove(db,data,row);
+      const reason=cannotApprove(db,data,row,offer);
       if (reason) throw new Error(reason);
     }
     const state = already ? "duplicate" : approved ? "approved" : "ready";
@@ -310,18 +358,20 @@ export function reviseItem(db: DatabaseSync, id: number, raw: string, actor: str
     const previous=JSON.parse(row.payload) as {website_title?:string;website_description?:string}|null;
     const metadata=sameWebsite&&previous?{website_title:previous.website_title,website_description:previous.website_description}:{};
     db.prepare(`UPDATE import_items SET payload=?,domain=?,registrable=?,normalized_name=?,state=?,message=?,
-      reachability=?,checked_at=?,check_detail=?,final_url=? WHERE id=?`).run(JSON.stringify({...data,...metadata}),domain,registrable,name,state,already?"域名已收录或已在审核队列。":"",
+      reachability=?,checked_at=?,check_detail=?,final_url=?,site_id=NULL WHERE id=?`).run(JSON.stringify({...data,...metadata,storefront_offer:offer}),domain,registrable,name,state,already?duplicateMessage(already,!!shop):"",
       sameWebsite?row.reachability:"unchecked",sameWebsite?row.checked_at:null,sameWebsite?row.check_detail:"",sameWebsite?row.final_url:null,id);
     if (data.discovery_name) {
-      const key=JSON.stringify([data.discovery_name,domain]);
-      if (!one(db,"SELECT 1 FROM import_items WHERE id=? AND discovery_key IS NOT NULL",id) &&
+      const key=JSON.stringify([data.discovery_name,shop?.key??domain]);
+      if ((shop||storedShop(row.payload)||!one(db,"SELECT 1 FROM import_items WHERE id=? AND discovery_key IS NOT NULL",id)) &&
           !one(db,"SELECT 1 FROM import_items WHERE discovery_key=? AND id<>?",key,id)) {
         db.prepare("UPDATE import_items SET discovery_key=? WHERE id=?").run(key,id);
       }
       db.prepare("INSERT OR IGNORE INTO candidate_sources(item_id,source_url,source_name,license_url,acquired_at) VALUES (?,?,?,?,?)")
         .run(id,data.source_url,data.discovery_name,data.license_url,data.snapshot_at);
     }
-    audit(db,actor,approved?"approve":"retry","import_items",id,{state:row.state,payload:JSON.parse(row.payload)},{state,payload:data});
+    db.prepare(`UPDATE import_item_reviews SET state='superseded',token=NULL,approval_digest=NULL,updated_at=?
+      WHERE item_id=? AND state IN ('queued','checking','retry','held')`).run(now(),id);
+    audit(db,actor,already?"duplicate":approved?"approve":"retry","import_items",id,{state:row.state,payload:JSON.parse(row.payload)},{state,payload:{...data,storefront_offer:offer}});
     return row.batch_id;
   };
   return withinTransaction?write():transaction(db,write);
@@ -354,10 +404,35 @@ export function publishBatch(db: DatabaseSync, batchId: number, actor: string, s
     for (const row of rows) {
       db.exec("SAVEPOINT import_row");
       try {
-        const { data,domain,registrable } = candidate(JSON.parse(row.payload));
-        const reason=cannotApprove(db,data,row);
+        const payload=JSON.parse(row.payload);
+        const { data,domain,registrable } = candidate(payload);
+        const shop=storefrontIdentity(data.url);
+        const match=shop?registeredShop(db,shop):undefined;
+        if (match) {
+          db.prepare("UPDATE import_items SET state='duplicate',site_id=?,message=? WHERE id=?").run(match.site_id,duplicateMessage(match,true),row.id);
+          audit(db,actor,"duplicate","import_items",row.id,{state:row.state},{state:"duplicate",site:match.site_id});
+          db.exec("RELEASE import_row");
+          continue;
+        }
+        const reason=cannotApprove(db,data,row,payload.storefront_offer);
+        if (shop&&reason) {
+          // Keep earlier approvals intact until the editor has checked the shop price.
+          db.prepare("UPDATE import_items SET message=? WHERE id=?").run(reason,row.id);
+          db.exec("RELEASE import_row");
+          continue;
+        }
         if (reason) throw new Error(reason);
-        if (duplicate(db,domain)) {
+        if (shop) {
+          const saved=writeStorefrontObservation(db,shopObservation(data,payload.storefront_offer),actor);
+          db.prepare("UPDATE import_items SET state='published',site_id=?,message='' WHERE id=?").run(saved.siteId,row.id);
+          db.prepare(`UPDATE submissions SET site_id=? WHERE intake_run IN
+            (SELECT id FROM coverage_runs WHERE batch_id=? AND access='submission' AND fingerprint=?)
+            AND publication_consent=1 AND moderation='accepted' AND site_id IS NULL`).run(saved.siteId,row.batch_id,data.approval_key);
+          db.prepare(`UPDATE merchant_submission_reviews SET state='published',note='编辑已核对店铺及公开商品标价并发布。',token=NULL,available_at=0,updated_at=?
+            WHERE submission_id IN (SELECT id FROM submissions WHERE site_id=? AND intake_run IN (SELECT id FROM coverage_runs WHERE batch_id=?))`).run(now(),saved.siteId,row.batch_id);
+          audit(db,actor,"publish","import_items",row.id,{state:row.state},{state:"published",site:saved.siteId,shop:shop.key});
+          published++;
+        } else if (duplicate(db,domain)) {
           db.prepare("UPDATE import_items SET state='duplicate',message=? WHERE id=?").run("审核后该域名已由其他批次登记。",row.id);
         } else {
           const base = domain.replace(/[^a-z0-9]+/g,"-").slice(0,75).replace(/-$/,"");

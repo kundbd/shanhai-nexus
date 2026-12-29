@@ -14,7 +14,9 @@ export default async function Admin({searchParams}:{searchParams:Promise<Params>
     {label:"待审核投稿",count:counts.submissions,href:"/admin/submissions?state=pending"},
     {label:"待审核评价",count:counts.reviews,href:"/admin/reviews?state=pending"},
     {label:"待审核帖子",count:counts.posts,href:"/admin/moderation"},
-    {label:"待审核导入",count:counts.imports,href:"/admin/imports"},
+    {label:"待审核导入",count:counts.imports,href:"/admin/imports?state=ready"},
+    {label:"导入待人工复核",count:counts.manual,href:"/admin/imports?state=manual"},
+    {label:"已批准待发布",count:counts.approved,href:"/admin/imports?state=approved"},
   ];
   const catalog=[
     {label:"公开商家",count:counts.merchants,href:"/admin/sites"},
@@ -29,6 +31,7 @@ export default async function Admin({searchParams}:{searchParams:Promise<Params>
       <ul>{pending.map(({label,count,href})=><li key={label}><Link href={href} prefetch={false}>
         <span>{label}</span><strong>{count.toLocaleString("zh-CN")}</strong><ArrowRight size={16} aria-hidden="true"/>
       </Link></li>)}</ul>
+      {counts.deferred>0&&<p className="import-deferred-link"><Link href="/admin/imports?state=deferred" prefetch={false}>查看已暂缓的 {counts.deferred} 条导入</Link></p>}
     </section>
     <section className="admin-overview">
       <h2>目录概况</h2>

@@ -36,6 +36,33 @@ npm run dev
 
 密钥仅保存在本机或服务端。不要向 Git 提交环境文件、SQLite 数据库、账号资料、用户附件、地理数据库或采集快照。
 
+## 导入审核
+
+登录管理后台后，打开[批量导入](http://localhost:3000/admin/imports?state=ready)。概览与列表使用同一套计数规则。「待审核」「待人工复核」「已暂缓」分别统计。可跨批次搜索店名、网址或店铺编号。输入 `#123` 可精确查找导入项 123。
+
+同一平台上的店铺按平台和店铺编号区分。提交独立店铺链接，例如 `/shop/店铺编号`。平台首页和单件商品页不能代替店铺链接。遇到重复项时，可从列表打开关联档案或原导入项。
+
+1. 点击「打开店铺核对商品」，核对店名、商品、人民币标价和计费周期。资料不足时填写暂缓理由，稍后可在「已暂缓」中恢复待审核。
+2. 填写核对结果，勾选确认并批准。在「已批准」中单独发布。发布时系统会再次检查同店来源、投稿授权和重复收录情况。
+
+### 修复历史店铺链接
+
+旧版本可能把店铺地址截成平台首页。先按下文的升级步骤备份并迁移数据库，在副本上运行[修复脚本](../scripts/repair-storefront-imports.ts)。脚本从进程环境读取 `DB_PATH`。以下示例使用 Bash，先将路径改为已迁移的副本。
+
+```bash
+export DB_PATH="$PWD/data/review-copy.sqlite"
+npx --no-install tsx scripts/repair-storefront-imports.ts --preview
+```
+
+预览只读，输出导入项编号 `id`、批次号 `batch` 及修复前后的状态。按 `id` 逐条核对投稿和原始店铺链接。确认后，用实际的导入项编号替换下面的示例编号。
+
+```bash
+npx --no-install tsx scripts/repair-storefront-imports.ts --apply 123 456
+npx --no-install tsx scripts/repair-storefront-imports.ts --preview
+```
+
+脚本仅修复能通过投稿与导入来源交叉核对、尚未发布的记录。误判为重复的条目恢复待审核，已批准的条目保留批准状态。修复会写入审计日志，商品核价和发布仍由编辑完成。如果任一指定编号已不符合条件，整次操作取消，请重新预览。
+
 ## 报价接口
 
 本机启动后可打开[本地接口文档](http://localhost:3000/docs/quotes-api)。官网和本地实例分别签发、验证 Key。不要把官网 Key 用在测试实例上。详细字段见[请求处理](../app/api/v1/quotes/route.ts)和[筛选逻辑](../lib/directory/quote-api.ts)。

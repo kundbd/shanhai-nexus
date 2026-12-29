@@ -3,33 +3,36 @@ import Link from "next/link";
 import { Notice,requireAdmin } from "@/components/directory/admin";
 import { param,type Params } from "@/components/directory/catalog-page";
 import { all,directory } from "@/lib/directory/db";
-import { conflicts,previewPage,sourceEvidence } from "@/lib/directory/imports";
-import { pipelines,reachabilityLabels,type Pipeline } from "@/lib/directory/taxonomy";
+import { previewPage } from "@/lib/directory/imports";
+import { pipelines,type Pipeline } from "@/lib/directory/taxonomy";
+import { importFilters,importPath,importStates } from "@/lib/directory/import-queue";
+import { storedShop } from "@/lib/directory/import-storefront";
+import { ImportReviewRow,ReviewReturn } from "./review-row";
 import { coverageRuns,coverageTotals } from "@/lib/directory/coverage";
 
 export const dynamic = "force-dynamic";
 export const metadata:Metadata = {title:"批量导入",robots:{index:false,follow:false}};
-const states={ready:"已发现 · 待审",failed:"失败",duplicate:"重复",approved:"已批准",published:"已发布",archived:"已归档"};
 const accessLabels={licensed:"开放许可",official:"官网证据",submission:"授权投稿",restricted:"来源审计"};
 export default async function Imports({searchParams}:{searchParams:Promise<Params>}) {
   await requireAdmin();
   const input=await searchParams;
-  const id=Number(param(input.batch));
+  const batch=Number(param(input.batch));
+  const id=Number.isSafeInteger(batch)&&batch>0?batch:0;
   const db=directory();
   const requested=param(input.state);
-  const state=Object.hasOwn(states,requested)?requested:"";
-  const page=Math.min(125,Math.max(1,Math.trunc(Number(param(input.page)))||1));
-  const {rows,counts,size}=Number.isSafeInteger(id)&&id>0?previewPage(db,id,state,page):{rows:[],counts:[],size:40};
-  const total=counts.reduce((sum,row)=>sum+row.n,0);
-  const pages=Math.ceil((state?counts.find(row=>row.state===state)?.n??0:total)/size);
-  const link=(n:number,filter=state)=>`/admin/imports?batch=${id}&state=${filter}&page=${n}`;
+  const search=param(input.q).trim().slice(0,120);
+  const state=Object.hasOwn(importStates,requested)?requested:id||requested==="all"||search?"":"ready";
+  const {rows,counts,total,matching,page,pages}=previewPage(db,id,state,Number(param(input.page)),search);
+  const filters={batch:id,state,page,search};
+  const link=(n:number,filter=state)=>importPath(id,filter,n,search);
+  const toolsFirst=!id&&!requested&&!search;
   const history=all<{id:number;format:string;created_at:string}>(db,"SELECT * FROM import_batches ORDER BY id DESC LIMIT 30");
   const runs=coverageRuns(db);
   const totals=coverageTotals(runs);
   const pipeline=param(input.pipeline);
   const selected=runs.filter(run=>!pipeline||run.pipeline===pipeline);
   const importTools=<>
-    <details className="admin-fold" open={id<=0||undefined}><summary>手动导入</summary>
+    <details className="admin-fold" open={toolsFirst||undefined}><summary>手动导入</summary>
     <form className="admin-form" action="/api/admin/manage" method="post">
       <label>导入格式<select name="format"><option value="urls">逐行 URL</option><option value="csv">CSV</option><option value="json">JSON</option></select></label>
       <label className="wide">导入内容<textarea name="payload" rows={5} required maxLength={8000000}/><small>每批最多 5,000 条、8 MB。CSV 首行含 url，可附 name、summary、category、source_url、source_title、excerpt。JSON 可附获准使用的公开 HTML（html），页面标题和描述供人工核查。文件导入及官网检查可使用命令行。</small></label>
@@ -60,47 +63,50 @@ export default async function Imports({searchParams}:{searchParams:Promise<Param
         <button name="action" value="coverage-import" className="button primary">保存来源及预览</button>
       </form>
     </details>
-    {history.length>0&&<details className="admin-fold"><summary>历史批次</summary>
+    {history.length>0&&<details className="admin-fold"><summary>最近 30 个批次</summary>
       <div className="admin-fold-body child-categories">{history.map(row=><Link key={row.id} href={`/admin/imports?batch=${row.id}`} prefetch={false}
         aria-current={row.id===id?"page":undefined}>批次 #{row.id} · {row.format}</Link>)}</div>
     </details>}
   </>;
+  const anySelectable=id>0&&rows.some(row=>(row.display_state==="ready"||row.display_state==="manual")&&!storedShop(row.payload));
+  const publishable=id>0&&!search&&(!state||state==="approved")&&counts.some(row=>row.state==="approved")&&
+    !(total===1&&rows[0]&&storedShop(rows[0].payload));
   return <div className="frame page admin-page admin-import">
     <div className="catalog-heading"><h1>批量导入</h1></div><Notice input={input}/>
-    {id>0&&<><h2>批次 #{id} · {total} 条</h2>
-      <nav className="child-categories" aria-label="导入状态"><Link href={link(1,"")}>全部</Link>{counts.map(row=><Link key={row.state} href={link(1,row.state)}>{states[row.state]} {row.n}</Link>)}</nav>
-      {rows.length===0&&<p>当前筛选没有记录。</p>}
-    </>}
-    {id>0&&<div className="admin-action-bar">
-      {rows.some(row=>row.display_state==="ready")&&<form id="batch-approve" action="/api/admin/manage" method="post">
-        <input type="hidden" name="batch" value={id}/><button name="action" value="approve-selected" type="submit" className="button secondary">批准所选已核对档案</button>
+    {id>0&&<Link className="import-back" prefetch={false} href="/admin/imports?state=ready">← 全部批次的审核队列</Link>}
+    {!toolsFirst&&!id&&<div className="import-back"><Link href="/admin/imports" prefetch={false}>手动导入与采集工具</Link></div>}
+    {toolsFirst&&importTools}
+    <div className="import-heading">
+      <h2>{id?`批次 #${id} · ${total} 条`:"全部批次"}</h2>
+      <form action="/admin/imports" method="get" className="import-search">
+        {id>0&&<input type="hidden" name="batch" value={id}/>}
+        <input type="hidden" name="state" value="all"/>
+        <input name="q" type="search" aria-label="搜索导入项" maxLength={120} defaultValue={search} placeholder={id?"在本批查找店名、网址或条目编号":"店名、网址、条目或批次编号"}/>
+        <button type="submit" className="button secondary">查找</button>
+        {search&&<Link href={importPath(id,id?"":"ready")}>清除</Link>}
+      </form>
+    </div>
+    <nav className="child-categories import-filters" aria-label="导入状态">
+      <Link href={link(1,"")} aria-current={!state?"page":undefined} prefetch={false}>全部 {total}</Link>
+      {importFilters.map(key=>{
+        const n=counts.find(row=>row.state===key)?.n??0;
+        if (!n&&state!==key&&(id||!["ready","manual","deferred","approved"].includes(key))) return null;
+        return <Link key={key} href={link(1,key)} aria-current={state===key?"page":undefined} prefetch={false}>{importStates[key]} {n}</Link>;
+      })}
+    </nav>
+    {state==="manual"&&<p className="import-hint">自动审核未取得足够证据。展开条目查看原因，核实资料后可批准或暂缓。</p>}
+    {state==="deferred"&&<p className="import-hint">已暂缓的条目保留原始记录。补齐资料后可保存并重新送审。</p>}
+    {!matching&&<p className="import-hint">{search?"没有符合搜索条件的记录。":state==="ready"?"当前没有新的待审核导入项。":"当前筛选没有记录。"}</p>}
+    {(anySelectable||publishable)&&<div className="admin-action-bar">
+      {anySelectable&&<form id="batch-approve" action="/api/admin/manage" method="post">
+        <ReviewReturn filters={filters} batch={id}/><button name="action" value="approve-selected" type="submit" className="button secondary">批准所选已核对档案</button>
       </form>}
-      {counts.some(({state})=>state==="approved")&&<form action="/api/admin/manage" method="post">
-        <input type="hidden" name="batch" value={id}/><button name="action" value="publish" type="submit" className="button primary">发布全部已批准档案</button>
+      {publishable&&<form action="/api/admin/manage" method="post">
+        <ReviewReturn filters={filters} batch={id}/><button name="action" value="publish" type="submit" className="button primary">发布全部已批准档案</button>
       </form>}
     </div>}
-    {rows.map((row)=><div key={row.id} className="admin-import-row">
-      {row.display_state==="ready"&&<label className="import-pick"><input type="checkbox" form="batch-approve" name={`select_${row.id}`} value="1"/> 选择 #{row.id}</label>}
-      <details><summary>#{row.id} · {row.domain || "无效网址"} · {states[row.display_state]} {row.message}</summary>
-      {row.review_note&&<p>{row.review_note}</p>}
-      <p>{reachabilityLabels[row.reachability]}{row.checked_at&&` · ${row.checked_at.slice(0,10)}`}{row.check_detail&&` · ${row.check_detail}`}</p>
-      {row.final_url&&<p>检查终点：{row.final_url}</p>}
-      {sourceEvidence(db,row.id).map(source=><p key={source.source_url}>{source.acquired_at} · <a href={source.source_url} rel="noopener noreferrer">{source.source_name}</a>{source.license_url&&<> · <a href={source.license_url} rel="noopener noreferrer">数据许可</a></>}</p>)}
-      {conflicts(db,row).map(conflict=><p key={`${conflict.domain}:${conflict.site_id}`}>请确认是否同一商家：{conflict.name} · {conflict.domain}{conflict.site_id&&<> · <Link href={`/admin/sites?id=${conflict.site_id}`}>已登记档案 #{conflict.site_id}</Link></>}</p>)}
-      {row.display_state==="published"?<p>已建立服务商档案 #{row.site_id}</p>:row.display_state!=="archived"&&<form className="admin-form" action="/api/admin/manage" method="post">
-        <input type="hidden" name="batch" value={row.batch_id}/><input type="hidden" name="row" value={row.id}/>
-        <label className="wide">审核资料 #{row.id}<textarea name="payload" rows={10} defaultValue={JSON.stringify(JSON.parse(row.payload),null,2)} required/></label>
-        <p className="wide">简介与来源摘录由人核对。编辑摘要草稿须手动复核后才能写入简介。</p>
-        {(row.state==="ready"||row.state==="approved")&&<label className="wide">暂缓理由（选填）<input name="reason" maxLength={250}/></label>}
-        <div className="form-buttons">
-          <button name="action" value="retry" type="submit" className="button secondary">保存并重试</button>
-          <button name="action" value="approve" type="submit" className="button primary">确认并批准</button>
-          {(row.state==="ready"||row.state==="approved")&&<button name="action" value="hold" type="submit" className="button secondary">暂缓审核</button>}
-          {process.env.EDITOR_AI_ENDPOINT && <button name="action" value="ai" type="submit" className="button secondary">生成摘要草稿</button>}
-        </div>
-      </form>}
-    </details></div>)}
-    {pages>1&&<nav aria-label="导入分页" className="child-categories">{page>1&&<Link href={link(page-1)}>上一页</Link>}<span>第 {page} / {pages} 页</span>{page<pages&&<Link href={link(page+1)}>下一页</Link>}</nav>}
-    {importTools}
+    {rows.map(row=><ImportReviewRow key={row.id} row={row} db={db} filters={filters} single={rows.length===1}/>)}
+    {pages>1&&<nav aria-label="导入分页" className="child-categories import-pages">{page>1&&<Link href={link(page-1)} prefetch={false}>上一页</Link>}<span>第 {page} / {pages} 页</span>{page<pages&&<Link href={link(page+1)} prefetch={false}>下一页</Link>}</nav>}
+    {!toolsFirst&&importTools}
   </div>;
 }

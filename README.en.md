@@ -32,7 +32,7 @@ Open [API relays](https://shanhainexus.com/categories/ai-relay), choose a model 
 
 ## Exploring the directory
 
-The [website](https://shanhainexus.com/) listed **1,800 providers** in the Singapore view on December 29, 2026. Of these, **954** had public quotes. AI subscription sellers listed **35,872 products**. These screenshots reflect that day’s catalog. Availability varies by [content region](https://shanhainexus.com/policy).
+At 20:41 Singapore time on December 29, 2026, the [directory](https://shanhainexus.com/services?group=all) listed **2,007 providers** in the Singapore view. Of these, **963** had public quotes. [AI subscription sellers](https://shanhainexus.com/services?group=ai-retail) listed **35,918 products**. The screenshots were taken earlier that day. Availability varies by [content region](https://shanhainexus.com/policy).
 
 <p align="center">
   <img src="docs/screenshots/phone-home.png" width="32%" alt="Mobile search and price index">

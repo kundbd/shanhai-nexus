@@ -4,8 +4,11 @@ import { recordCoverage } from "./coverage";
 import { one,transaction } from "./db";
 import { reviewMerchantWithDeepSeek } from "./deepseek-merchant-review";
 import { approveItems,getBatch,publishBatch } from "./imports";
-import { collectOfficialAvatar,inspectMerchant,saveMerchantAssets,type EnrichmentOptions,type MerchantTarget } from "./merchant-enrichment";
-import { storefrontIdentity } from "./storefront-identity";
+import { collectOfficialAvatar,inspectMerchant,merchantStorefrontObservations,saveMerchantAssets,type EnrichmentOptions,type MerchantTarget } from "./merchant-enrichment";
+import { saveShopObservation } from "./refresh-discovery";
+import { pendingShops } from "./import-storefront";
+import { isStorefrontPlatform,storefrontIdentity } from "./storefront-identity";
+import { audit } from "./write";
 import { isRetiredCategory,pipelineForCategory } from "./taxonomy";
 import { websiteUrl } from "./validation";
 
@@ -57,13 +60,21 @@ export async function reviewNextMerchantSubmission(db:DatabaseSync,options:Revie
   try {
     const pipeline=pipelineForCategory(row.category_slug);
     if (!pipeline||isRetiredCategory(row.category_slug)) return hold("分类已停止收录或无法匹配。");
+    const shop=storefrontIdentity(row.website);
+    if (isStorefrontPlatform(websiteUrl(row.website).domain)&&!shop) return hold("平台投稿须使用独立店铺链接。");
     if (registered(db,row.website)) return hold("官网已有档案，避免重复导入。");
-    const inspection=await inspectMerchant(db,row,options);
+    if (shop&&pendingShops(db).has(shop.key)) return hold("该店铺已有导入记录，请在批量导入中查看。");
+    const target=shop?{...row,website:shop.url}:row;
+    const inspection=await inspectMerchant(db,target,options);
     const evidence=inspection.evidence;
     if (!evidence) return hold("官网身份、相关商品或服务尚缺明确的公开证据。");
+    const stamp=new Date().toISOString();
+    const observation=shop?merchantStorefrontObservations({...target,category_slug:evidence.category},inspection,stamp)[0]:undefined;
+    if (shop&&(!observation||storefrontIdentity(evidence.url)?.key!==shop.key||
+        storefrontIdentity(observation.sourceUrl)?.key!==shop.key)) return hold("该独立店铺缺少可核对的公开商品和人民币标价。");
     const result=await review({name:row.name,website:evidence.url,category:evidence.category,text:evidence.text},options.stop);
     if (result.decision!=="approve") return hold("DeepSeek 无法依据公开页面确认此投稿，待人工复核。");
-    const avatar=await collectOfficialAvatar(db,row,inspection,options);
+    const avatar=await collectOfficialAvatar(db,target,inspection,options);
     options.stop?.throwIfAborted();
     return transaction(db,()=>{
       const current=one(db,`SELECT 1 FROM submissions s JOIN merchant_submission_reviews r ON r.submission_id=s.id
@@ -71,7 +82,7 @@ export async function reviewNextMerchantSubmission(db:DatabaseSync,options:Revie
       row.id,row.website,row.name,row.category_slug,row.token);
       if (!current) return hold("投稿已由其他审核流程处理。");
       if (registered(db,row.website)) return hold("官网已有档案，避免重复导入。");
-      const stamp=new Date().toISOString();
+      if (shop&&pendingShops(db).has(shop.key)) return hold("该店铺已有导入记录，请在批量导入中查看。");
       const run=recordCoverage(db,{
         pipeline,access:"submission",source_name:`授权商家投稿 #${row.id} · DeepSeek`,
         source_url:evidence.url,evidence_url:evidence.url,reason:"投稿人同意公开资料。DeepSeek 依据商家公开页面核对店铺及服务。",
@@ -84,11 +95,15 @@ export async function reviewNextMerchantSubmission(db:DatabaseSync,options:Revie
       if (!candidate||candidate.state!=="ready") throw new Error("商家候选资料未就绪");
       db.prepare("UPDATE import_items SET checked_at=?,reachability='reachable',check_detail=?,final_url=? WHERE id=?")
         .run(stamp,result.evidence,evidence.url,candidate.id);
-      if (approveItems(db,batch,[candidate.id],actor,true).count!==1||publishBatch(db,batch,actor,[candidate.id],true)!==1) {
+      if (shop&&observation) {
+        const saved=saveShopObservation(db,{...observation,website:shop.url,name:row.name},undefined,actor);
+        db.prepare("UPDATE import_items SET state='published',site_id=?,message='' WHERE id=?").run(saved.siteId,candidate.id);
+        audit(db,actor,"publish","import_items",candidate.id,{state:"ready"},{state:"published",site:saved.siteId,shop:shop.key});
+      } else if (approveItems(db,batch,[candidate.id],actor,true).count!==1||publishBatch(db,batch,actor,[candidate.id],true)!==1) {
         throw new Error("商家候选没通过导入校验");
       }
       const saved=one<{site_id:number}>(db,"SELECT site_id FROM import_items WHERE id=? AND state='published'",candidate.id)!;
-      const assets=saveMerchantAssets(db,{...row,id:saved.site_id,category_slug:evidence.category},inspection,avatar,stamp,actor);
+      const assets=saveMerchantAssets(db,{...target,id:saved.site_id,category_slug:evidence.category},inspection,avatar,stamp,actor);
       db.prepare("UPDATE submissions SET intake_run=?,site_id=?,moderation='accepted' WHERE id=?").run(run.id,saved.site_id,row.id);
       const note=`已自动发布。公开报价 ${assets.checked} 项。店铺图标${assets.hasAvatar?"已收录":"暂缺公开来源"}。`;
       return finish(db,row,"published",note,saved.site_id);

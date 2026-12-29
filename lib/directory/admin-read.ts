@@ -1,4 +1,5 @@
 import { all,directory,one } from "./db";
+import { importCounts } from "./import-queue";
 import type { Entity } from "./write";
 
 export type AdminRow = Record<string,string | number | null>;
@@ -10,18 +11,19 @@ export const submissionStates = {pending:"待审核",accepted:"已接受",reject
 export const adminPublicationStates = {draft:"草稿",published:"已发布",archived:"已归档"} as const;
 export type SubmissionState = keyof typeof submissionStates;
 
-type AdminOverview = { merchants:number; prices:number; observations:number; reviews:number; posts:number; submissions:number; imports:number };
+type AdminOverview = { merchants:number; prices:number; observations:number; reviews:number; posts:number; submissions:number };
 
 export function adminOverview(db=directory()) {
-  return one<AdminOverview>(db,`SELECT
+  const counts=one<AdminOverview>(db,`SELECT
     (SELECT count(*) FROM sites WHERE publication='published') merchants,
     (SELECT count(*) FROM price_records WHERE publication='published') prices,
     (SELECT count(*) FROM editorials e WHERE e.publication='published' AND (e.site_id IS NULL OR EXISTS(SELECT 1 FROM sites s WHERE s.id=e.site_id AND s.publication='published'))) observations,
     (SELECT count(*) FROM user_reviews r JOIN sites s ON s.id=r.site_id WHERE r.moderation='pending' AND s.publication='published') reviews,
     (SELECT count(*) FROM community_posts WHERE hidden=0 AND ai_pending=1) posts,
-    (SELECT count(*) FROM submissions WHERE moderation='pending') submissions,
-    (SELECT count(*) FROM import_items i WHERE i.state='ready' AND NOT EXISTS
-      (SELECT 1 FROM import_item_reviews r WHERE r.item_id=i.id AND r.state='archived')) imports`)!;
+    (SELECT count(*) FROM submissions WHERE moderation='pending') submissions`)!;
+  const queue=new Map(importCounts(db).map(row=>[row.state,row.n]));
+  return {...counts,imports:queue.get("ready")??0,manual:queue.get("manual")??0,
+    deferred:queue.get("deferred")??0,approved:queue.get("approved")??0};
 }
 
 export function adminRows(entity: Entity, search = "", page = 1, state: SubmissionState | "" = "") {

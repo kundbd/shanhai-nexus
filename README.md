@@ -20,7 +20,7 @@
   </picture>
 </a>
 
-2026 年 12 月 29 日，官网新加坡地区的[服务目录](https://shanhainexus.com/services?group=all)收录 **1,800 家服务商**，其中 **954 家有公开报价**。[AI 代充与卡网](https://shanhainexus.com/services?group=ai-retail)收录 **35,872 件商品**。本文截图均取自当天的官网。目录和报价会更新，可见分类随[内容地区](https://shanhainexus.com/policy)变化。
+截至 2026 年 12 月 29 日 20:41（北京时间），官网新加坡地区的[服务目录](https://shanhainexus.com/services?group=all)收录 **2,007 家服务商**，其中 **963 家有公开报价**。[AI 代充与卡网](https://shanhainexus.com/services?group=ai-retail)收录 **35,918 件商品**。本文截图拍摄于当天早些时候。目录和报价会更新，可见分类随[内容地区](https://shanhainexus.com/policy)变化。
 
 ## 同样是 ChatGPT Plus，为什么价格差这么多？
 
