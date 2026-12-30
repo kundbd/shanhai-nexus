@@ -82,7 +82,7 @@ test("explicit category and site rules permit regional publication without reviv
   const publish=db.prepare("UPDATE sites SET publication='published' WHERE slug=?");
   assert.throws(()=>publish.run("proton-vpn"),/无法发布/);
   assert.throws(()=>set("site","proton-vpn","countries","CN, HK"),/只能配置境外/);
-  assert.throws(()=>set("ad","gate","countries","ZZ"),/有效/);
+  assert.throws(()=>set("ad","iproyal","countries","ZZ"),/有效/);
   set("category","vpn","overseas");
   assert.throws(()=>publish.run("proton-vpn"),/无法发布/);
   set("site","proton-vpn","countries","HK");

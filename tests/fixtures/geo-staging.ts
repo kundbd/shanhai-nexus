@@ -9,7 +9,6 @@ import { join, resolve } from "node:path";
 import { pipeline } from "node:stream";
 import { setTimeout as pause } from "node:timers/promises";
 import maxmind, { type CountryResponse } from "maxmind";
-import { homeAds } from "../../lib/catalog/home-ads";
 import { openDirectory, one } from "../../lib/directory/db";
 import { saveMerchantAvatar } from "../../lib/directory/merchant-avatar";
 import { productHref } from "../../lib/directory/products";
@@ -99,8 +98,7 @@ function installTestContent(file:string) {
   db.prepare("INSERT INTO editorials(slug,title,summary,body,publication,updated_at) VALUES (?,?,?,?,'published',?)")
     .run(editorialSlug,editorialMarker,editorialMarker,editorialMarker,date);
   region("editorial",editorialSlug,"countries","US");
-  region("ad","gate","overseas");
-  const promotion=homeAds.find(ad=>ad.id==="musepay")!.href;
+  const promotion="https://example.org/geo-check-promotion";
   region("promotion",promotion,"countries","US");
   const commonSite=one<{id:number}>(db,"SELECT id FROM sites WHERE slug='chatgpt'")!.id;
   db.prepare("INSERT INTO sources(site_id,title,url,accessed_at,kind,verified,excerpt) VALUES (?,?,?,?,'official',1,?)")

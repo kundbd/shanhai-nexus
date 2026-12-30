@@ -12,9 +12,7 @@ import {
 const shop=`/services/${hiddenSite}`;
 const network=`/services/${networkSite}`;
 const editorial=`/observations/${editorialSlug}`;
-const gate=homeAds.find(item=>item.id==="gate")!;
-const roogoo=homeAds.find(item=>item.id==="roogoo")!;
-const axisStudio=homeAds.find(item=>item.id==="axis-studio")!;
+const iproyal=homeAds.find(item=>item.id==="iproyal")!;
 const networkAds=homeAds.filter(ad=>ad.network);
 
 test("production standalone region policies through a trusted local proxy", {timeout:120_000}, async t=>{
@@ -83,9 +81,8 @@ test("production standalone region policies through a trusted local proxy", {tim
     const home=await get("/");
     assert.equal(home.response.status,200);
     regionLabel(home.body,"中国大陆","cn");
-    absent(home.body,hiddenSiteName,networkName,"/categories/vpn",gate.href,content.promotion);
-    assert.ok(home.body.includes(roogoo.href));
-    assert.ok(home.body.includes(axisStudio.href));
+    absent(home.body,hiddenSiteName,networkName,"/categories/vpn",iproyal.href,content.promotion);
+    absent(home.body,"home-ad-carousel");
     absent((await get("/services?group=all")).body,hiddenSiteName,networkName,"/categories/vpn");
   });
 
@@ -150,7 +147,7 @@ test("production standalone region policies through a trusted local proxy", {tim
     regionLabel(home.body,"中国香港","hk");
     assert.ok(home.body.includes("/categories/vpn"));
     assert.ok(home.body.includes(hiddenSiteName));
-    assert.ok(home.body.includes(gate.href.replaceAll("&","&amp;")));
+    assert.ok(home.body.includes(iproyal.href.replaceAll("&","&amp;")));
     absent(home.body,content.promotion);
     const category=await get("/categories/vpn");
     assert.equal(category.response.status,200);
@@ -164,13 +161,14 @@ test("production standalone region policies through a trusted local proxy", {tim
     setRegion("US");
     const home=await get("/");
     regionLabel(home.body,"美国","us");
-    assert.ok(home.body.includes(content.promotion.replaceAll("&","&amp;")));
+    assert.ok(home.body.includes(iproyal.href));
     assert.equal((await get(network)).response.status,200);
     const approved=await get(editorial);
     assert.ok(approved.body.includes(editorialMarker));
     assert.match(approved.body,/name="robots" content="noindex/);
     assert.equal((await get(shop)).response.status,404);
-    assert.ok((await get("/services/chatgpt")).body.includes("GeoCheckPromotionSource"));
+    const source=await get("/services/chatgpt");
+    assert.ok(source.body.includes("GeoCheckPromotionSource")&&source.body.includes(content.promotion));
   });
 
   await t.test("direct logo requests follow the ad's regional visibility without a shared cache",async ()=>{
@@ -195,10 +193,14 @@ test("production standalone region policies through a trusted local proxy", {tim
       const card=new RegExp(`<a[^>]*href="/categories/${slug}"[^>]*>([\\s\\S]*?)</a>`).exec(nav)?.[1]??"";
       assert.ok(card.replaceAll("<!-- -->","").includes(`<strong>${count}</strong> 家`),slug);
     };
-    assert.deepEqual(networkAds.map(ad=>ad.id),["flowercloud","liangxin-yun"]);
+    assert.deepEqual(homeAds.map(ad=>ad.id),["iproyal"]);
+    assert.equal(iproyal.network,true);
+    assert.equal(iproyal.href,"https://iproyal.cn/?r=1718239");
+    assert.equal(iproyal.logo,"/ad-icons/iproyal.webp");
     setRegion("HK");
     const airport=await get("/?price=airport");
     assertNoStore(airport.response);
+    absent(airport.body,'class="home-ad-controls"','class="home-ad-selector"');
     const choices=/<nav[^>]+aria-label="机场与 VPN 子类"[^>]*>([\s\S]*?)<\/nav>/.exec(airport.body)?.[1]??"";
     assert.match(choices,/<button[^>]+aria-pressed="true"[^>]*>机场<\/button>/);
     assert.match(choices,/<button[^>]+aria-pressed="false"[^>]*>VPN<\/button>/);
@@ -240,7 +242,7 @@ test("production standalone region policies through a trusted local proxy", {tim
       setRegion(country);
       const home=await get("/");
       regionLabel(home.body,label,flag);
-      assert.ok(home.body.includes(gate.href.replaceAll("&","&amp;")));
+      assert.ok(home.body.includes(iproyal.href.replaceAll("&","&amp;")));
       assert.ok(home.body.includes("/categories/vpn"));
       assert.equal((await get(network)).response.status,200);
       assert.equal((await get(editorial)).response.status,404);
@@ -258,7 +260,7 @@ test("production standalone region policies through a trusted local proxy", {tim
       setRegion(country);
       const home=await get("/",{headers:claimed});
       regionLabel(home.body,"中国大陆","cn");
-      absent(home.body,hiddenSiteName,gate.href,content.promotion);
+      absent(home.body,hiddenSiteName,iproyal.href,content.promotion);
       const denied=await get(shop+"?region=HK&country=US",{headers:claimed});
       assert.equal(denied.response.status,404);
       absent(denied.body,hiddenSiteName);
@@ -411,8 +413,9 @@ test("production standalone region policies through a trusted local proxy", {tim
   });
 
   await t.test("administrator changes are authenticated, audited and immediately affect the existing carousel",async ()=>{
-    setRegion("CN");
-    const body=new URLSearchParams({action:"region-visibility",kind:"ad",key:roogoo.id,mode:"overseas"});
+    setRegion("HK");
+    assert.ok((await get("/")).body.includes(iproyal.href));
+    const body=new URLSearchParams({action:"region-visibility",kind:"ad",key:iproyal.id,mode:"countries",countries:"US"});
     const route="/api/admin/manage";
     assert.equal((await fetchPage("/admin/visibility",{redirect:"manual"})).status,307);
     assert.equal((await fetchPage(route,{method:"POST",headers:{Origin:origin},body})).status,401);
@@ -421,7 +424,7 @@ test("production standalone region policies through a trusted local proxy", {tim
     assert.equal(login.status,303);
     const cookie=login.headers.getSetCookie()[0]?.split(";",1)[0];
     assert.ok(cookie);
-    const admin=await get(`/admin/visibility?kind=ad&key=${roogoo.id}`,{headers:{Cookie:cookie}});
+    const admin=await get(`/admin/visibility?kind=ad&key=${iproyal.id}`,{headers:{Cookie:cookie}});
     assert.match(admin.body,/保存地区可见性/);
     assert.match(admin.body,/仅中国大陆以外地区可见/);
     assert.match(admin.body,/指定国家或地区可见/);
@@ -429,19 +432,16 @@ test("production standalone region policies through a trusted local proxy", {tim
     const saved=await fetchPage(route,{method:"POST",headers:{Cookie:cookie,Origin:origin},body,redirect:"manual"});
     assert.equal(saved.status,303);
     const after=await get("/");
-    assert.ok(after.body.includes("home-ad-carousel")&&after.body.includes(axisStudio.href));
-    absent(after.body,roogoo.href,gate.href,content.promotion);
+    absent(after.body,"home-ad-carousel",iproyal.href,content.promotion);
     assertNoStore(after.response);
-    const hideStudio=new URLSearchParams(body);
-    hideStudio.set("key",axisStudio.id);
-    assert.equal((await fetchPage(route,{method:"POST",headers:{Cookie:cookie,Origin:origin},body:hideStudio,redirect:"manual"})).status,303);
-    absent((await get("/")).body,"home-ad-carousel",axisStudio.href);
-    setRegion("HK");
+    assert.equal((await asGuest(iproyal.logo!)).status,404);
+    setRegion("US");
     const home=await get("/");
-    assert.ok(home.body.includes("home-ad-carousel")&&home.body.includes(roogoo.href));
+    assert.ok(home.body.includes("home-ad-carousel")&&home.body.includes(iproyal.href));
+    assert.equal((await asGuest(iproyal.logo!)).status,200);
     using db=new DatabaseSync(fixture.dbFile,{readOnly:true});
-    assert.equal(db.prepare("SELECT mode FROM content_region_rules WHERE kind='ad' AND content_key=?").get(roogoo.id)?.mode,"overseas");
-    assert.ok(db.prepare("SELECT 1 FROM audit_log WHERE entity='content_region_rules' AND entity_id=? AND actor=?").get("ad:"+roogoo.id,fixture.username));
+    assert.equal(db.prepare("SELECT mode FROM content_region_rules WHERE kind='ad' AND content_key=?").get(iproyal.id)?.mode,"countries");
+    assert.ok(db.prepare("SELECT 1 FROM audit_log WHERE entity='content_region_rules' AND entity_id=? AND actor=?").get("ad:"+iproyal.id,fixture.username));
     assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(),[]);
   });
 });

@@ -7,10 +7,10 @@ export const dynamic = "force-dynamic";
 
 const noStore = { "Cache-Control": "private, no-store" };
 
-// Keep the original logo URLs and apply the same visibility policy as the carousel.
+// Apply the same visibility policy to the logo and the ad.
 export async function GET(request: Request, { params }: { params: Promise<{ name: string }> }) {
   const { name } = await params;
-  if (name !== "flowercloud.webp" && name !== "liangxin-yun.webp") {
+  if (name !== "iproyal.webp") {
     return new Response(null, { status: 404, headers: noStore });
   }
   const visibility = await visibilityForHeaders(request.headers);
